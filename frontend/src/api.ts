@@ -1,4 +1,4 @@
-import type { Aspect, Clip, ClipRequest, Job, Project, ShareConfig, ShareInfo, SystemInfo, VideoDetails, VideoSummary } from "./types";
+import type { Aspect, Clip, ClipRequest, Job, Project, SearchPage, ShareConfig, ShareInfo, SystemInfo, VideoDetails } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -31,8 +31,12 @@ export const api = {
     remove: (id: number) => request<{ ok: boolean }>(`/projects/${id}`, { method: "DELETE" }),
   },
   videos: {
-    search: (q: string, provider = "youtube") =>
-      request<VideoSummary[]>(`/videos/search?provider=${provider}&limit=30&q=${encodeURIComponent(q)}`),
+    /** Une page de résultats ; `cursor` = `next_cursor` de la page précédente pour la suite */
+    search: (q: string, cursor?: string | null, provider = "youtube") =>
+      request<SearchPage>(
+        `/videos/search?provider=${provider}&limit=24&q=${encodeURIComponent(q)}` +
+          (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""),
+      ),
     details: (provider: string, id: string) =>
       request<VideoDetails>(`/videos/${provider}/${encodeURIComponent(id)}`),
   },

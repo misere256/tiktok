@@ -9,6 +9,10 @@ class ProviderError(Exception):
     """Erreur lisible renvoyée à l'utilisateur."""
 
 
+class CursorExpired(ProviderError):
+    """La suite d'une recherche n'est plus disponible (trop ancienne) : relancer la recherche."""
+
+
 class VideoSummary(BaseModel):
     provider: str
     id: str
@@ -33,6 +37,12 @@ class Chapter(BaseModel):
     title: str = ""
 
 
+class SearchPage(BaseModel):
+    items: list[VideoSummary]
+    # À renvoyer pour obtenir la suite ; None quand il n'y a plus de résultats
+    next_cursor: str | None = None
+
+
 class VideoDetails(VideoSummary):
     description: str = ""
     embeddable: bool = True
@@ -52,7 +62,8 @@ class VideoProvider(ABC):
         """Renvoie l'id de la vidéo si `text` est une URL de cette source."""
 
     @abstractmethod
-    def search(self, query: str, limit: int = 20) -> list[VideoSummary]: ...
+    def search(self, query: str, cursor: str | None = None, limit: int = 24) -> "SearchPage":
+        """Une page de résultats. `cursor` vient de la page précédente (None = première page)."""
 
     @abstractmethod
     def get(self, video_id: str) -> VideoDetails: ...

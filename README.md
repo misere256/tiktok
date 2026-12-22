@@ -69,7 +69,7 @@ L'adresse du PC sur le Wi-Fi est détectée automatiquement ; sinon l'app la dem
 
 ## Fonctionnalités
 
-- **Recherche YouTube** par mots-clés ou lien direct, avec **sélection multiple** : extraction automatique des
+- **Recherche YouTube** par mots-clés ou lien direct, sans limite de résultats (bouton **Charger plus**, page suivante préparée à l'avance), avec **sélection multiple** : extraction automatique des
   pics de revisionnage de plusieurs vidéos en une fois (nombre de pics, format et projet au choix).
 - **Éditeur façon logiciel de montage** : lecteur sans contrôles YouTube, timeline avec courbe « les plus revus »,
   bornes d'entrée/sortie à glisser, timecodes éditables, zoom molette et vue d'ensemble.

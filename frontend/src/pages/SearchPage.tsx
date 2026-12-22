@@ -1,4 +1,4 @@
-import { Check, Flame, Loader2, RectangleHorizontal, RectangleVertical, Search, X } from "lucide-react";
+import { Check, ChevronDown, Flame, Loader2, RectangleHorizontal, RectangleVertical, Search, X } from "lucide-react";
 import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { api } from "../api";
 import ProjectSelect from "../components/ProjectSelect";
@@ -8,13 +8,17 @@ import { navigate } from "../router";
 import type { Aspect, VideoSummary } from "../types";
 import { fmtTime, fmtViews } from "../utils";
 
-const cache = new Map<string, VideoSummary[]>();
+// Résultats déjà chargés par recherche (retour arrière sans recharger), avec le curseur de la suite
+type Loaded = { items: VideoSummary[]; next: string | null };
+const cache = new Map<string, Loaded>();
 
 export default function SearchPage({ query }: { query: string }) {
   const { activeProjectId, notify } = useApp();
   const [input, setInput] = useState(query);
-  const [results, setResults] = useState<VideoSummary[]>(() => cache.get(query) ?? []);
+  const [results, setResults] = useState<VideoSummary[]>(() => cache.get(query)?.items ?? []);
+  const [next, setNext] = useState<string | null>(() => cache.get(query)?.next ?? null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<Map<string, VideoSummary>>(new Map());
@@ -27,17 +31,29 @@ export default function SearchPage({ query }: { query: string }) {
 
   useEffect(() => {
     setInput(query);
-    if (!query) return setResults([]);
+    setError(null);
+    if (!query) {
+      setResults([]);
+      setNext(null);
+      return;
+    }
     const hit = cache.get(query);
-    if (hit) return setResults(hit);
+    if (hit) {
+      setResults(hit.items);
+      setNext(hit.next);
+      return;
+    }
     let alive = true;
     setLoading(true);
-    setError(null);
+    setResults([]);
+    setNext(null);
     api.videos
       .search(query)
       .then((r) => {
-        cache.set(query, r);
-        if (alive) setResults(r);
+        cache.set(query, { items: r.items, next: r.next_cursor });
+        if (!alive) return;
+        setResults(r.items);
+        setNext(r.next_cursor);
       })
       .catch((e: Error) => alive && setError(e.message))
       .finally(() => alive && setLoading(false));
@@ -45,6 +61,29 @@ export default function SearchPage({ query }: { query: string }) {
       alive = false;
     };
   }, [query]);
+
+  const loadMore = async () => {
+    if (!next || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const r = await api.videos.search(query, next);
+      setResults((prev) => {
+        // Sécurité : pas de doublon si YouTube renvoie deux fois la même vidéo
+        const ids = new Set(prev.map((v) => v.id));
+        const items = [...prev, ...r.items.filter((v) => !ids.has(v.id))];
+        cache.set(query, { items, next: r.next_cursor });
+        return items;
+      });
+      setNext(r.next_cursor);
+    } catch (e) {
+      notify((e as Error).message, "error");
+      // Suite expirée : on garde les résultats affichés, le bouton disparaît
+      setNext(null);
+      cache.set(query, { items: results, next: null });
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -120,11 +159,29 @@ export default function SearchPage({ query }: { query: string }) {
         </div>
       )}
 
+      {query && !loading && !error && !results.length && (
+        <div className="empty">
+          <Search size={28} />
+          <strong>Aucun résultat</strong>
+          <span>Essaie d'autres mots-clés, ou colle directement le lien de la vidéo.</span>
+        </div>
+      )}
+
+      {loading && !results.length && (
+        <div className="empty">
+          <Loader2 size={24} className="spin" />
+          <span>Recherche sur YouTube…</span>
+        </div>
+      )}
+
       {results.length > 0 && (
         <div className="results-toolbar">
-          <span>{results.length} résultats</span>
+          <span>
+            {results.length} résultat{results.length > 1 ? "s" : ""}
+            {next ? " chargés" : ""}
+          </span>
           <button className="btn ghost sm" onClick={selectAll}>
-            {allSelected ? "Désélectionner tout" : "Tout sélectionner"}
+            {allSelected ? "Désélectionner tout" : "Tout sélectionner (chargés)"}
           </button>
           {selected.size === 0 && <span className="dim">Astuce : coche des vidéos pour extraire leurs pics en lot</span>}
         </div>
@@ -155,6 +212,19 @@ export default function SearchPage({ query }: { query: string }) {
           );
         })}
       </div>
+
+      {results.length > 0 && (
+        <div className={`load-more ${selected.size ? "with-bar" : ""}`}>
+          {next ? (
+            <button className="btn" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? <Loader2 size={14} className="spin" /> : <ChevronDown size={14} />}
+              {loadingMore ? "Chargement…" : "Charger plus de résultats"}
+            </button>
+          ) : (
+            !loading && <span className="dim">Fin des résultats</span>
+          )}
+        </div>
+      )}
 
       {selected.size > 0 && (
         <div className="action-bar-wrap">

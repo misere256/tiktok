@@ -39,6 +39,11 @@ export interface Moment {
   score: number;
 }
 
+export interface SearchPage {
+  items: VideoSummary[];
+  next_cursor: string | null;
+}
+
 export interface VideoDetails extends VideoSummary {
   description: string;
   embeddable: boolean;
