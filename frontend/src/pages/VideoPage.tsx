@@ -1,0 +1,488 @@
+import {
+  ArrowLeft,
+  Check,
+  ExternalLink,
+  Flame,
+  Loader2,
+  Pause,
+  Play,
+  RectangleHorizontal,
+  RectangleVertical,
+  Repeat,
+  Scissors,
+  VideoOff,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api";
+import ExportDialog, { type ExportItem } from "../components/ExportDialog";
+import TimeInput from "../components/TimeInput";
+import Timeline from "../components/Timeline";
+import YouTubePlayer, { type PlayerHandle } from "../components/YouTubePlayer";
+import { useApp } from "../context";
+import type { Aspect, ClipRequest, Range, VideoDetails } from "../types";
+import { clamp, fmtTime, fmtViews } from "../utils";
+
+const CROP_RATIO = 9 / 16 / (16 / 9); // largeur d'une fenêtre 9:16 dans une image 16:9
+
+interface PendingExport {
+  items: ExportItem[];
+  origin: "manual" | "heatmap";
+}
+
+export default function VideoPage({ provider, videoId }: { provider: string; videoId: string }) {
+  const { activeProjectId, notify } = useApp();
+  const player = useRef<PlayerHandle>(null);
+  const previewEnd = useRef<number | null>(null);
+
+  const [video, setVideo] = useState<VideoDetails | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [embedError, setEmbedError] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [sel, setSel] = useState<Range>({ start: 0, end: 10 });
+  const [view, setView] = useState<Range>({ start: 0, end: 1 });
+
+  const [aspect, setAspect] = useState<Aspect>("original");
+  const [cropX, setCropX] = useState(0.5);
+  const [projectId, setProjectId] = useState<number | null>(activeProjectId);
+  const [label, setLabel] = useState("");
+  const [checked, setChecked] = useState<Set<number>>(new Set());
+  const [pending, setPending] = useState<PendingExport | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.videos
+      .details(provider, videoId)
+      .then((v) => {
+        setVideo(v);
+        const dur = v.duration ?? 0;
+        setView({ start: 0, end: dur || 1 });
+        setSel(v.moments[0] ? { start: v.moments[0].start, end: v.moments[0].end } : { start: 0, end: Math.min(10, dur || 10) });
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [provider, videoId]);
+
+  const duration = video?.duration ?? 0;
+
+  // ---- Lecture ----
+  const onTime = useCallback((t: number) => {
+    setCurrent(t);
+    if (previewEnd.current != null && t >= previewEnd.current) {
+      previewEnd.current = null;
+      player.current?.pause();
+    }
+  }, []);
+
+  const seek = useCallback(
+    (t: number, play = false) => {
+      previewEnd.current = null;
+      player.current?.seek(clamp(t, 0, duration || t), play);
+    },
+    [duration],
+  );
+
+  const playRange = useCallback((r: Range) => {
+    player.current?.seek(r.start, true);
+    previewEnd.current = r.end;
+  }, []);
+
+  const togglePlay = useCallback(() => {
+    previewEnd.current = null;
+    player.current?.toggle();
+  }, []);
+
+  // La timeline suit la tête de lecture pendant la lecture
+  useEffect(() => {
+    if (!playing) return;
+    const len = view.end - view.start;
+    if (current > view.end || current < view.start) {
+      const s = clamp(current - len * 0.1, 0, Math.max(0, duration - len));
+      setView({ start: s, end: s + len });
+    }
+  }, [current, playing, view, duration]);
+
+  // ---- Bornes ----
+  const setIn = useCallback(
+    (t: number) => setSel((s) => ({ start: clamp(t, 0, duration), end: s.end > t + 0.2 ? s.end : clamp(t + 10, 0, duration) })),
+    [duration],
+  );
+  const setOut = useCallback(
+    (t: number) => setSel((s) => ({ start: s.start < t - 0.2 ? s.start : clamp(t - 10, 0, duration), end: clamp(t, 0, duration) })),
+    [duration],
+  );
+
+  // ---- Export ----
+  const openExport = useCallback((p: PendingExport) => {
+    player.current?.pause();
+    setPending(p);
+  }, []);
+
+  const runExport = useCallback(
+    async (p: PendingExport) => {
+      if (!video || busy) return;
+      const base = label.trim();
+      const reqs: ClipRequest[] = p.items.map((r) => ({
+        project_id: projectId,
+        provider: video.provider,
+        source_id: video.id,
+        source_url: video.url,
+        source_title: video.title,
+        source_channel: video.channel,
+        start: Math.round(r.start * 100) / 100,
+        end: Math.round(r.end * 100) / 100,
+        aspect,
+        crop_x: cropX,
+        label: r.name ? (base ? `${base} · ${r.name}` : r.name) : base,
+        tags: [],
+        origin: p.origin,
+      }));
+      setBusy(true);
+      try {
+        if (reqs.length === 1) await api.clips.create(reqs[0]);
+        else await api.clips.createMany(reqs);
+        notify(
+          reqs.length === 1
+            ? `Extrait ${fmtTime(reqs[0].start)} → ${fmtTime(reqs[0].end)} ajouté à la file d'export`
+            : `${reqs.length} extraits ajoutés à la file d'export`,
+          "success",
+        );
+        if (p.origin === "heatmap") setChecked(new Set());
+        setPending(null);
+      } catch (e) {
+        notify((e as Error).message, "error");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [video, busy, label, projectId, aspect, cropX, notify],
+  );
+
+  const cutExport = useCallback((): PendingExport => ({ items: [{ ...sel }], origin: "manual" }), [sel]);
+
+  // ---- Raccourcis clavier ----
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (pending || el.closest("input, textarea, .select-menu") || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = player.current?.getTime() ?? current;
+      switch (e.key.toLowerCase()) {
+        case " ":
+          e.preventDefault();
+          if (el.tagName === "BUTTON") el.blur(); // évite de re-cliquer le bouton qui a le focus
+          togglePlay();
+          break;
+        case "i":
+          setIn(t);
+          break;
+        case "o":
+          setOut(t);
+          break;
+        case "p":
+          playRange(sel);
+          break;
+        case "e":
+          // E : confirmation · Maj+E : export direct avec les derniers réglages
+          e.preventDefault(); // sinon la touche atterrit dans le champ « Nom » de la modale
+          if (e.shiftKey) runExport(cutExport());
+          else openExport(cutExport());
+          break;
+        case "arrowleft":
+          e.preventDefault();
+          seek(t - (e.shiftKey ? 0.1 : 1));
+          break;
+        case "arrowright":
+          e.preventDefault();
+          seek(t + (e.shiftKey ? 0.1 : 1));
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [current, pending, sel, togglePlay, setIn, setOut, playRange, seek, openExport, runExport, cutExport]);
+
+  if (error)
+    return (
+      <div className="page">
+        <div className="empty">
+          <VideoOff size={28} />
+          <strong>Impossible de charger la vidéo</strong>
+          <span>{error}</span>
+          <a className="btn" href="#/search">Retour à la recherche</a>
+        </div>
+      </div>
+    );
+
+  if (!video)
+    return (
+      <div className="page">
+        <div className="empty">
+          <Loader2 size={22} className="spin" />
+          Chargement de la vidéo…
+        </div>
+      </div>
+    );
+
+  const len = sel.end - sel.start;
+  const moments = video.moments;
+  const allChecked = moments.length > 0 && checked.size === moments.length;
+  const toggleChecked = (i: number) =>
+    setChecked((s) => {
+      const n = new Set(s);
+      if (n.has(i)) n.delete(i);
+      else n.add(i);
+      return n;
+    });
+  const peakItem = (i: number): ExportItem => ({ start: moments[i].start, end: moments[i].end, name: `Pic ${i + 1}` });
+
+  return (
+    <div className="page">
+      <div className="editor-head">
+        <button className="icon-btn lg" title="Retour" onClick={() => history.back()}>
+          <ArrowLeft size={18} />
+        </button>
+        <div className="grow">
+          <h1 className="clamp-2">{video.title}</h1>
+          <div className="card-meta">
+            {video.channel}
+            {video.view_count != null && ` · ${fmtViews(video.view_count)}`} · {fmtTime(video.duration)}
+          </div>
+        </div>
+        <a className="btn ghost" href={`${video.url}&t=${Math.floor(current)}s`} target="_blank" rel="noreferrer">
+          <ExternalLink size={14} /> YouTube
+        </a>
+      </div>
+
+      <div className="editor">
+        <div className="editor-main">
+          {/* ---- Lecteur ---- */}
+          <div className="stage">
+            <YouTubePlayer
+              ref={player}
+              videoId={video.id}
+              onTime={onTime}
+              onPlayingChange={setPlaying}
+              onError={(c) => (c === 101 || c === 150) && setEmbedError(true)}
+            />
+            <div className="stage-overlay" onClick={togglePlay}>
+              {aspect === "9:16" && <CropFrame cropX={cropX} onChange={setCropX} />}
+              {!playing && !embedError && (
+                <div className="stage-paused">
+                  <Play size={22} fill="currentColor" />
+                </div>
+              )}
+            </div>
+            {embedError && (
+              <div className="stage-msg">
+                <VideoOff size={24} />
+                <strong>Lecture intégrée désactivée par l'auteur</strong>
+                <span className="hint">La timeline et l'export fonctionnent quand même.</span>
+              </div>
+            )}
+          </div>
+
+          {/* ---- Transport ---- */}
+          <div className="transport">
+            <button className="icon-btn lg" title="Lecture / pause (Espace)" onClick={togglePlay}>
+              {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+            </button>
+            <span className="timecode" title={`Durée totale ${fmtTime(duration)}`}>
+              <strong>{fmtTime(current, true)}</strong>
+            </span>
+            <div className="sep" />
+            <label className="mark" title="Point d'entrée (touche I : à la tête de lecture)">
+              <span className="mark-tag">IN</span>
+              <TimeInput value={sel.start} onChange={(t) => t < sel.end - 0.2 && setSel({ ...sel, start: clamp(t, 0, duration) })} />
+            </label>
+            <label className="mark" title="Point de sortie (touche O : à la tête de lecture)">
+              <span className="mark-tag">OUT</span>
+              <TimeInput value={sel.end} onChange={(t) => t > sel.start + 0.2 && setSel({ ...sel, end: clamp(t, 0, duration) })} />
+            </label>
+            <button className="sel-len" title="Lire la sélection (P)" onClick={() => playRange(sel)}>
+              <Repeat size={12} /> {len < 60 ? `${len.toFixed(1)} s` : fmtTime(len)}
+            </button>
+            <div className="transport-end">
+            <div className="segmented" title="Format de l'export">
+              <button className={aspect === "original" ? "active" : ""} onClick={() => setAspect("original")} title="Format d'origine (16:9)">
+                <RectangleHorizontal size={14} /> 16:9
+              </button>
+              <button className={aspect === "9:16" ? "active" : ""} onClick={() => setAspect("9:16")} title="Vertical : glisse le cadre sur la vidéo">
+                <RectangleVertical size={14} /> 9:16
+              </button>
+            </div>
+            <button className="btn primary" disabled={len <= 0} onClick={() => openExport(cutExport())} title="Exporter la sélection (E)">
+              <Scissors size={14} /> Exporter le cut
+            </button>
+            </div>
+          </div>
+
+          {/* ---- Timeline ---- */}
+          <Timeline
+            duration={duration}
+            heatmap={video.heatmap}
+            moments={moments}
+            chapters={video.chapters}
+            current={current}
+            sel={sel}
+            view={view}
+            onSelChange={setSel}
+            onSeek={(t) => seek(t)}
+            onViewChange={setView}
+          />
+          <div className="shortcuts">
+            <span><kbd className="kbd">Espace</kbd> lecture</span>
+            <span><kbd className="kbd">I</kbd> <kbd className="kbd">O</kbd> entrée / sortie à la tête de lecture</span>
+            <span><kbd className="kbd">←</kbd> <kbd className="kbd">→</kbd> ±1 s (Maj ±0,1 s)</span>
+            <span><kbd className="kbd">P</kbd> lire la sélection</span>
+            <span><kbd className="kbd">E</kbd> exporter · <kbd className="kbd">Maj</kbd>+<kbd className="kbd">E</kbd> export direct</span>
+            <span>Molette : zoom · Maj + molette : défiler</span>
+          </div>
+        </div>
+
+        {/* ---- Pics de revisionnage ---- */}
+        <aside className="panel peaks">
+          <div className="panel-head">
+            <span className="row">
+              <Flame size={14} className="err" /> Pics de revisionnage
+              {moments.length > 0 && <span className="badge">{moments.length}</span>}
+            </span>
+          </div>
+          {!moments.length ? (
+            <div className="panel-body hint">YouTube ne fournit pas de données de revisionnage pour cette vidéo (souvent : trop récente ou peu vue).</div>
+          ) : (
+            <>
+              <button className="peaks-toggle" onClick={() => setChecked(allChecked ? new Set() : new Set(moments.map((_, i) => i)))}>
+                <span className={`check ${allChecked ? "on" : checked.size ? "partial" : ""}`}>
+                  {allChecked ? <Check size={11} strokeWidth={3} /> : checked.size ? <span className="dash" /> : null}
+                </span>
+                {allChecked ? "Tout décocher" : "Tout cocher"}
+                <span className="grow" />
+                <span className="dim">triés par intensité</span>
+              </button>
+              <div className="peak-list">
+                {moments.map((m, i) => {
+                  const active = Math.abs(sel.start - m.start) < 0.05 && Math.abs(sel.end - m.end) < 0.05;
+                  const on = checked.has(i);
+                  return (
+                    <div
+                      key={i}
+                      className={`peak ${active ? "active" : ""} ${on ? "checked" : ""}`}
+                      onClick={() => {
+                        setSel({ start: m.start, end: m.end });
+                        seek(m.start);
+                      }}
+                      title="Clic : charger ce pic dans la timeline"
+                    >
+                      <button
+                        className={`check ${on ? "on" : ""}`}
+                        title={on ? "Décocher" : "Cocher pour l'export groupé"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleChecked(i);
+                        }}
+                      >
+                        {on && <Check size={11} strokeWidth={3} />}
+                      </button>
+                      <span className="peak-rank">{i + 1}</span>
+                      <div className="grow">
+                        <div className="peak-time">
+                          {fmtTime(m.start)} <span className="dim">→</span> {fmtTime(m.end)}
+                        </div>
+                        <div className="peak-meta">
+                          <div className="score" title={`Intensité ${Math.round(m.score * 100)} %`}>
+                            <div style={{ width: `${m.score * 100}%` }} />
+                          </div>
+                          <span>{(m.end - m.start).toFixed(0)} s</span>
+                        </div>
+                      </div>
+                      <div className="peak-actions">
+                        <button
+                          className="icon-btn"
+                          title="Lire ce pic"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSel({ start: m.start, end: m.end });
+                            playRange(m);
+                          }}
+                        >
+                          <Play size={13} />
+                        </button>
+                        <button
+                          className="icon-btn"
+                          title="Exporter ce pic"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openExport({ items: [peakItem(i)], origin: "heatmap" });
+                          }}
+                        >
+                          <Scissors size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="peaks-foot">
+                <button
+                  className={`btn block ${checked.size ? "primary" : ""}`}
+                  disabled={!checked.size}
+                  onClick={() => openExport({ items: [...checked].map(peakItem).sort((a, b) => a.start - b.start), origin: "heatmap" })}
+                >
+                  <Scissors size={14} />
+                  {checked.size ? `Exporter ${checked.size} pic${checked.size > 1 ? "s" : ""}` : "Coche des pics à exporter"}
+                </button>
+              </div>
+            </>
+          )}
+        </aside>
+      </div>
+
+      {pending && (
+        <ExportDialog
+          video={video}
+          items={pending.items}
+          aspect={aspect}
+          cropX={cropX}
+          projectId={projectId}
+          label={label}
+          busy={busy}
+          onAspect={setAspect}
+          onProject={setProjectId}
+          onLabel={setLabel}
+          onSubmit={() => runExport(pending)}
+          onClose={() => setPending(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Cadre 9:16 déplaçable directement sur l'image */
+function CropFrame({ cropX, onChange }: { cropX: number; onChange: (x: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; cx: number } | null>(null);
+  const moved = useRef(false);
+
+  return (
+    <div
+      ref={ref}
+      className="crop-frame"
+      title="Glisse pour recadrer"
+      style={{ left: `${(1 - CROP_RATIO) * cropX * 100}%` }}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        drag.current = { x: e.clientX, cx: cropX };
+        moved.current = false;
+        ref.current!.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current) return;
+        const dx = e.clientX - drag.current.x;
+        if (Math.abs(dx) > 3) moved.current = true;
+        const width = ref.current!.parentElement!.getBoundingClientRect().width;
+        onChange(clamp(drag.current.cx + dx / (width * (1 - CROP_RATIO)), 0, 1));
+      }}
+      onPointerUp={() => (drag.current = null)}
+      onClick={(e) => moved.current && e.stopPropagation()}
+    />
+  );
+}

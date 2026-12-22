@@ -1,0 +1,72 @@
+import { AlertCircle, Check, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api";
+import type { Job } from "../types";
+
+const KIND_LABELS: Record<string, string> = {
+  "clip.export": "Export",
+  "moments.batch": "Extraction des pics",
+};
+
+/** Notifie le reste de l'app quand une tâche se termine (la bibliothèque se rafraîchit) */
+export const JOBS_CHANGED = "clipdeck:jobs-changed";
+
+export default function JobsPanel() {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const finished = useRef(new Set<number>());
+
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const list = await api.jobs.active();
+        if (!alive) return;
+        setJobs(list);
+        const newlyDone = list.filter((j) => (j.status === "done" || j.status === "error") && !finished.current.has(j.id));
+        newlyDone.forEach((j) => finished.current.add(j.id));
+        if (newlyDone.length) window.dispatchEvent(new Event(JOBS_CHANGED));
+      } catch {
+        /* serveur indisponible : on réessaie */
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 1500);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const running = jobs.filter((j) => j.status === "running" || j.status === "queued");
+
+  return (
+    <div className="jobs">
+      <div className="label">
+        Tâches {running.length > 0 && <span className="count">{running.length}</span>}
+      </div>
+      {!jobs.length && <div className="hint">Aucune tâche en cours</div>}
+      {jobs.map((j) => (
+        <div key={j.id} className={`job job-${j.status}`} title={j.message}>
+          <div className="job-head">
+            {j.status === "done" ? (
+              <Check size={13} className="ok" />
+            ) : j.status === "error" ? (
+              <AlertCircle size={13} className="err" />
+            ) : (
+              <Loader2 size={13} className="spin" />
+            )}
+            <span className="grow ellipsis">{KIND_LABELS[j.kind] ?? j.kind}</span>
+            {j.status === "running" && <span className="mono dim">{Math.round(j.progress * 100)}%</span>}
+            {j.status === "queued" && <span className="dim">en attente</span>}
+          </div>
+          {(j.status === "running" || j.status === "queued") && (
+            <div className="progress">
+              <div style={{ width: `${Math.round(j.progress * 100)}%` }} />
+            </div>
+          )}
+          {j.message && j.status !== "queued" && <div className="job-msg ellipsis">{j.message}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}

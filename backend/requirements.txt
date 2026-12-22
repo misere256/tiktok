@@ -1,0 +1,5 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+sqlmodel>=0.0.22
+yt-dlp[default]>=2025.11.12
+segno>=1.6

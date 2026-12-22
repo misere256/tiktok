@@ -1,0 +1,23 @@
+# Mode développement (l'app installable se construit avec desktop/) : ./start.ps1 (Windows) ou ./start.sh (Mac), puis http://localhost:8765
+# (équivaut à « docker compose up -d » + détection de l'IP du PC pour l'envoi sur mobile)
+name: clipdeck
+
+services:
+  app:
+    build:
+      context: .
+      target: prod
+    image: clipdeck:latest
+    ports:
+      # Interface de l'app : accessible uniquement depuis ce PC
+      - "127.0.0.1:8765:8000"
+      # Envoi sur mobile : n'écoute que pendant un partage actif (lien temporaire, lecture seule)
+      - "8766:8766"
+    volumes:
+      - ./data:/data
+    environment:
+      # Met yt-dlp à jour au démarrage (YouTube change souvent)
+      YTDLP_AUTO_UPDATE: "1"
+      # IP du PC sur le Wi-Fi (renseignée par start.ps1 / start.sh, sinon saisie dans l'app)
+      CLIPDECK_LAN_IP: ${CLIPDECK_LAN_IP:-}
+    restart: unless-stopped

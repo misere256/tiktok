@@ -1,0 +1,78 @@
+# -*- mode: python ; coding: utf-8 -*-
+# PyInstaller : app Clipdeck autonome (Python + backend + interface + ffmpeg + deno).
+# Lancer via build.py, qui prépare build/frontend_dist, build/bin et build/icons.
+import sys
+from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
+HERE = Path(SPECPATH)
+ROOT = HERE.parent
+BUILD = HERE / "build"
+VERSION = (HERE / "VERSION").read_text().strip()
+IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
+
+datas = [(str(BUILD / "frontend_dist"), "frontend_dist")]
+datas += collect_data_files("certifi")
+datas += collect_data_files("yt_dlp_ejs")
+binaries = [(str(p), "bin") for p in sorted((BUILD / "bin").glob("*")) if p.is_file()]
+
+hiddenimports = (
+    collect_submodules("app")
+    + collect_submodules("uvicorn")
+    + collect_submodules("sqlalchemy.dialects.sqlite")
+    + ["yt_dlp_ejs", "segno", "certifi"]
+)
+
+a = Analysis(
+    [str(HERE / "clipdeck_desktop.py")],
+    pathex=[str(ROOT / "backend")],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
+    excludes=["tkinter", "pytest"],
+    # yt-dlp en fichiers .py classiques : une version plus récente téléchargée par l'app peut ainsi passer devant
+    module_collection_mode={"yt_dlp": "py"},
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+
+icon = None
+if IS_WIN:
+    icon = str(BUILD / "icons" / "icon.ico")
+elif IS_MAC:
+    icon = str(BUILD / "icons" / "icon.icns")
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="Clipdeck",
+    console=not (IS_WIN or IS_MAC),  # fenêtre seule sur Windows/macOS
+    icon=icon,
+    version=str(BUILD / "version_info.txt") if IS_WIN else None,
+    upx=False,
+)
+coll = COLLECT(exe, a.binaries, a.datas, name="Clipdeck", upx=False)
+
+if IS_MAC:
+    app = BUNDLE(
+        coll,
+        name="Clipdeck.app",
+        icon=icon,
+        bundle_identifier="app.clipdeck.desktop",
+        version=VERSION,
+        info_plist={
+            "CFBundleName": "Clipdeck",
+            "CFBundleDisplayName": "Clipdeck",
+            "CFBundleShortVersionString": VERSION,
+            "CFBundleVersion": VERSION,
+            "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": "10.15",
+            "NSRequiresAquaSystemAppearance": False,
+            "LSApplicationCategoryType": "public.app-category.video",
+            "NSLocalNetworkUsageDescription": "Clipdeck envoie tes extraits vers ton téléphone sur le même Wi-Fi.",
+            "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True, "NSAllowsArbitraryLoadsInWebContent": True},
+        },
+    )

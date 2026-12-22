@@ -1,0 +1,34 @@
+# Développement (rechargement à chaud) :
+#   docker compose -f compose.yaml -f compose.dev.yaml up
+# Frontend : http://localhost:5173   API : http://localhost:8765/docs
+name: clipdeck
+
+services:
+  app:
+    build:
+      target: dev
+    image: clipdeck:dev
+    volumes:
+      - ./backend/app:/app/app
+      - ./data:/data
+    environment:
+      YTDLP_AUTO_UPDATE: "0"
+      WATCHFILES_FORCE_POLLING: "true"
+
+  web:
+    image: node:22-alpine
+    working_dir: /web
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/web
+      - web_node_modules:/web/node_modules
+    environment:
+      VITE_API_TARGET: http://app:8000
+      VITE_POLLING: "1"
+    depends_on:
+      - app
+
+volumes:
+  web_node_modules:

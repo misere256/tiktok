@@ -1,0 +1,6 @@
+# Dépendances de l'app installée (en plus du backend) et de son build
+-r ../backend/requirements.txt
+pywebview>=5.3
+certifi
+pyinstaller>=6.10
+Pillow>=10.0
