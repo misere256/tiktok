@@ -19,7 +19,7 @@ jobs:
         include:
           - os: windows-latest
             name: windows
-          - os: macos-14          # Apple Silicon
+          - os: macos-15          # Apple Silicon
             name: macos-apple-silicon
           - os: macos-15-intel    # Intel (anciens Mac)
             name: macos-intel
