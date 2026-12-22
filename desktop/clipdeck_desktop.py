@@ -172,6 +172,11 @@ def free_port(preferred: int) -> int:
     for port in (preferred, 0):
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                # macOS / Linux : un port tout juste libéré reste en TIME_WAIT ; uvicorn le réutilise
+                # (SO_REUSEADDR), le test doit faire pareil sinon l'app change de port à chaque relance rapide.
+                # (Sous Windows, SO_REUSEADDR permettrait de voler un port occupé : pas utilisé.)
+                if sys.platform != "win32":
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 s.bind(("127.0.0.1", port))
                 return s.getsockname()[1]
         except OSError:

@@ -95,8 +95,10 @@ def gui_test() -> None:
 
 if __name__ == "__main__":
     try:
-        server_test()
+        # --gui : la fenêtre seule (le serveur a déjà été testé à l'étape précédente)
         if "--gui" in sys.argv:
             gui_test()
+        else:
+            server_test()
     finally:
         dump_log()
