@@ -35,6 +35,14 @@ complémentaires** → **Exécuter quand même**.
 Le bouton **Ouvrir le dossier** de la bibliothèque y mène directement (et chaque extrait a **Afficher dans le dossier**,
 pratique pour glisser dans CapCut / Premiere). Désinstaller l'app ne supprime ni les extraits ni la base.
 
+### En cas de problème
+
+- Si l'interface ne démarre pas, la fenêtre affiche le détail de l'erreur.
+- Le journal `clipdeck.log` est dans le dossier des données (voir le tableau ci-dessus). Il indique la version du
+  système, chaque démarrage et les erreurs de l'interface.
+- Inspecteur web (développeur) : lancer l'app avec `--debug`, puis clic droit → Inspecter. Sur Mac :
+  `/Applications/Clipdeck.app/Contents/MacOS/Clipdeck --debug` dans le Terminal.
+
 ### Mises à jour de yt-dlp
 
 YouTube change souvent. Au démarrage, l'app vérifie en arrière-plan s'il existe une version plus récente de yt-dlp,

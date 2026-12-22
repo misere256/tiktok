@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from .api import batch, clips, jobs as jobs_api, projects, share, system, videos
 from .config import FRONTEND_DIST, MEDIA_DIR
@@ -32,6 +33,22 @@ for module in (projects, videos, clips, batch, share, system, jobs_api):
 
 @app.get("/api/health")
 def health():
+    return {"ok": True}
+
+
+class ClientLog(BaseModel):
+    level: str = Field("error", max_length=10)
+    message: str = Field(max_length=4000)
+    ua: str = Field("", max_length=400)
+
+
+_client_log = logging.getLogger("clipdeck.interface")
+
+
+@app.post("/api/client-log", include_in_schema=False)
+def client_log(entry: ClientLog):
+    """Erreurs de l'interface (diagnostic de démarrage) recopiées dans le journal de l'app."""
+    _client_log.warning("%s | %s", entry.message, entry.ua)
     return {"ok": True}
 
 

@@ -51,9 +51,23 @@ jobs:
       - name: Build
         run: python desktop/build.py
 
-      - name: Test de démarrage (serveur seul)
+      - name: Test du serveur (API, interface et ses fichiers)
         shell: bash
         run: python desktop/smoke_test.py
+
+      # Ouvre la vraie fenêtre (WebKit / WebView2) et vérifie que l'interface s'y affiche.
+      # Bloquant sur Mac ; indicatif sous Windows (session sans bureau interactif sur les runners).
+      - name: Test de la fenêtre native
+        shell: bash
+        continue-on-error: ${{ runner.os == 'Windows' }}
+        run: python desktop/smoke_test.py --gui
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capture-${{ matrix.name }}
+          path: desktop/release/selftest-*.png
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:

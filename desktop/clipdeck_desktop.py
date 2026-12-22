@@ -228,22 +228,99 @@ def install_native_bridge() -> None:
             logging.getLogger("clipdeck").warning("AirDrop désactivé : %s", exc)
 
 
+def patch_old_macos_webkit() -> None:
+    """macOS < 11.3 : pywebview appelle WKNavigationAction.shouldPerformDownload (apparu en 11.3) à chaque
+    navigation. Sans cette méthode, l'appel échoue, la navigation n'est jamais autorisée et la fenêtre reste
+    vide (noire). On ajoute la méthode manquante, qui répond « pas un téléchargement »."""
+    if sys.platform != "darwin":
+        return
+    log = logging.getLogger("clipdeck")
+    try:
+        import objc  # type: ignore[import-not-found]
+        import WebKit  # type: ignore[import-not-found]
+
+        cls = WebKit.WKNavigationAction
+        if cls.instancesRespondToSelector_("shouldPerformDownload"):
+            return
+
+        @objc.typedSelector(b"Z@:")
+        def shouldPerformDownload(self):  # noqa: N802
+            return False
+
+        objc.classAddMethods(cls, [shouldPerformDownload])
+        log.info("WebKit ancien : shouldPerformDownload ajouté (macOS < 11.3)")
+    except Exception:
+        log.exception("Correctif WebKit pour ancien macOS impossible")
+
+
+def log_environment() -> None:
+    import platform
+
+    log = logging.getLogger("clipdeck")
+    if sys.platform == "darwin":
+        osname = f"macOS {platform.mac_ver()[0]} ({platform.machine()})"
+    elif sys.platform == "win32":
+        osname = f"Windows {platform.version()} ({platform.machine()})"
+    else:
+        osname = platform.platform()
+    try:
+        from importlib.metadata import version
+
+        pv = version("pywebview")
+    except Exception:
+        pv = "?"
+    log.info("Système : %s · Python %s · pywebview %s", osname, platform.python_version(), pv)
+
+
+ROOT_CHILDREN_JS = "document.getElementById('root') ? document.getElementById('root').children.length : -1"
+
+
+def selftest(window, result_file: str) -> None:
+    """Mode test (CI) : vérifie que l'interface s'affiche réellement dans la fenêtre native, puis ferme."""
+    log = logging.getLogger("clipdeck.selftest")
+    ok, detail = False, "page jamais chargée"
+    try:
+        if window.events.loaded.wait(30):
+            for _ in range(40):
+                n = window.evaluate_js(ROOT_CHILDREN_JS)
+                if isinstance(n, (int, float)) and n > 0:
+                    ok, detail = True, f"interface affichée ({int(n)} éléments racine)"
+                    break
+                time.sleep(0.5)
+            else:
+                body = window.evaluate_js("document.body ? document.body.innerText.slice(0, 2000) : ''")
+                detail = f"interface vide après 20 s ; texte de la page : {body!r}"
+        if sys.platform == "darwin":
+            import subprocess
+
+            subprocess.run(["screencapture", "-x", str(Path(result_file).with_suffix(".png"))], timeout=20)
+    except Exception as exc:
+        detail = f"erreur pendant le test : {exc!r}"
+    log.info("SELFTEST %s : %s", "OK" if ok else "ECHEC", detail)
+    Path(result_file).write_text(("OK " if ok else "ECHEC ") + detail, encoding="utf-8")
+    window.destroy()
+
+
 # ---------------------------------------------------------------- Main
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog=APP_NAME)
     parser.add_argument("--headless", action="store_true", help="serveur seul, sans fenêtre")
     parser.add_argument("--port", type=int, default=PREFERRED_PORT)
+    parser.add_argument("--debug", action="store_true", help="active l'inspecteur web (clic droit → Inspecter)")
+    parser.add_argument("--selftest", metavar="FICHIER", help="ouvre la fenêtre, vérifie l'affichage, écrit le résultat et quitte")
     args, _unknown = parser.parse_known_args()  # macOS peut ajouter -psn_…
+    debug = args.debug or os.environ.get("CLIPDECK_DEBUG") == "1"
 
     data_dir = configure_environment()
     configure_logging(data_dir)
     log = logging.getLogger("clipdeck")
+    log_environment()
     hide_child_consoles()
     use_updated_ytdlp(data_dir)
 
     # Déjà ouverte ? On affiche simplement une nouvelle fenêtre sur l'instance existante
-    if not args.headless and is_clipdeck(args.port):
+    if not args.headless and not args.selftest and is_clipdeck(args.port):
         url, server = f"http://127.0.0.1:{args.port}/", None
     else:
         port = free_port(args.port)
@@ -264,13 +341,15 @@ def main() -> int:
     else:
         import webview  # pywebview : WebView2 (Windows) / WebKit (macOS)
 
+        patch_old_macos_webkit()
         install_native_bridge()
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-        webview.settings["ALLOW_DOWNLOADS"] = True
-        webview.create_window(
+        window = webview.create_window(
             APP_NAME, url, width=1440, height=900, min_size=(1000, 660), background_color="#0c0c0e", text_select=True
         )
-        webview.start(private_mode=False, storage_path=str(data_dir / "webview"))
+        window.events.loaded += lambda: log.info("Page chargée dans la fenêtre")
+        func, func_args = (selftest, (window, args.selftest)) if args.selftest else (None, ())
+        webview.start(func, func_args, debug=debug, private_mode=False, storage_path=str(data_dir / "webview"))
 
     if server:
         server.should_exit = True
