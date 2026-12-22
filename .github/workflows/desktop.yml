@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+env:
+  # Console Windows en cp1252 : sans UTF-8, les accents et flèches des scripts font planter Python
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
 jobs:
   build:
     strategy:
