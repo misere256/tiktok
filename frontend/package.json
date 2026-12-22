@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && npm run build:tunnel",
+    "build:tunnel": "esbuild tunnel/bridge.mjs --bundle --platform=node --format=esm --minify --external:undici --outfile=dist/tunnel/bridge.js",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },
@@ -15,10 +16,13 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@opentunnel/client": "^0.7.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "effect": "^4.2.1",
+    "esbuild": "^0.28.2",
     "typescript": "^5.8.0",
     "vite": "^7.0.0"
   }

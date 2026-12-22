@@ -132,4 +132,27 @@ export interface SystemInfo {
   platform: "windows" | "mac" | "linux" | "web";
   airdrop: boolean;
   media_dir: string | null;
+  /** Page ouverte depuis un téléphone (accès à distance), pas sur le PC */
+  remote: boolean;
+}
+
+export type RemoteMode = "off" | "lan" | "remote";
+
+export interface RemoteStatus {
+  mode: RemoteMode;
+  state: "off" | "starting" | "online" | "reconnecting" | "error";
+  stage: string;
+  url: string | null;
+  error: string | null;
+  remote_available: boolean;
+  lan_ip: string | null;
+  devices: { id: string; name: string; created_at: number; last_seen: number }[];
+}
+
+export interface RemotePairing {
+  url: string;
+  base: string;
+  code: string;
+  expires_at: number;
+  qr_svg: string;
 }

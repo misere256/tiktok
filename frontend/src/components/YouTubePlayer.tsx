@@ -37,6 +37,8 @@ export interface PlayerHandle {
 
 interface Props {
   videoId: string;
+  /** Instant de la première lecture, en secondes */
+  startAt?: number;
   onTime?: (t: number) => void;
   onPlayingChange?: (playing: boolean) => void;
   onError?: (code: number) => void;
@@ -44,12 +46,14 @@ interface Props {
 
 /** Lecteur YouTube sans contrôles natifs : l'app fournit son propre transport. */
 const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
-  { videoId, onTime, onPlayingChange, onError },
+  { videoId, startAt = 0, onTime, onPlayingChange, onError },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const playingRef = useRef(false);
+  const startRef = useRef(startAt);
+  startRef.current = startAt;
   const cb = useRef({ onTime, onPlayingChange, onError });
   cb.current = { onTime, onPlayingChange, onError };
 
@@ -81,7 +85,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
         videoId,
         width: "100%",
         height: "100%",
-        playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, playsinline: 1, modestbranding: 1 },
+        playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, playsinline: 1, modestbranding: 1, start: Math.floor(startRef.current) },
         events: {
           onStateChange: (e: { data: number; target: any }) => {
             // Masque les sous-titres automatiques (ils gênent le cadrage)

@@ -48,6 +48,25 @@ pratique pour glisser dans CapCut / Premiere). Désinstaller l'app ne supprime n
 YouTube change souvent. Au démarrage, l'app vérifie en arrière-plan s'il existe une version plus récente de yt-dlp,
 la télécharge (empreinte SHA-256 vérifiée) et l'utilise au lancement suivant. Rien à faire.
 
+## Contrôler depuis le téléphone
+
+Bouton **Téléphone** en bas à gauche : toute l'app s'utilise depuis le téléphone, dans son navigateur. L'ordinateur
+fait le travail (recherche, découpe, export) : il doit rester **allumé, sans mise en veille, avec Clipdeck ouvert**.
+
+1. Choisir **Wi-Fi** (à la maison, direct) ou **Partout** (Wi-Fi, 4G / 5G, via une connexion chiffrée).
+2. Scanner le QR code et toucher **Connecter**. Le téléphone reste connecté ensuite.
+3. Pour l'avoir comme une app : menu de partage du navigateur, puis **Sur l'écran d'accueil**. Si un code est demandé,
+   saisir celui affiché sur l'ordinateur.
+
+Les extraits s'enregistrent **directement sur le téléphone**. Sur iPhone en mode **Partout**, la feuille de partage
+propose **Enregistrer la vidéo** (dans Photos) ; en mode Wi-Fi, la vidéo arrive dans Fichiers.
+
+Sécurité : désactivé par défaut. Chaque téléphone se connecte avec un code à usage unique valable 5 min, et peut être
+déconnecté à tout moment depuis l'ordinateur. Rien à ouvrir sur la box, pas de compte. Le mode **Partout** passe par le
+relais public [OpenTunnel](https://opentunnel.xyz) (open source) : le chiffrement HTTPS se termine sur l'ordinateur, le
+relais ne voit donc pas les données. Si ce service est en panne, le mode **Wi-Fi** continue de fonctionner. En Wi-Fi, la
+connexion n'est pas chiffrée : à réserver à un réseau de confiance.
+
 ## Envoi sur mobile
 
 Bouton **Envoyer sur mobile** (sur un extrait, en haut de la bibliothèque, ou sur un projet) :
@@ -136,6 +155,12 @@ docker compose -f compose.yaml -f compose.dev.yaml up
 - Frontend : http://localhost:5173
 - API + documentation interactive : http://localhost:8765/docs
 
+Tests de sécurité de l'accès téléphone :
+
+```sh
+docker run --rm --entrypoint python -v ./backend:/src -w /src clipdeck:latest -m unittest discover -s tests
+```
+
 ## Architecture
 
 ```
@@ -152,6 +177,8 @@ backend/app/
     batch.py         extraction des pics sur plusieurs vidéos (handler "moments.batch")
     ffmpeg.py        rendu / recadrage / miniatures
     share.py         serveur de partage vers mobile (QR code)
+    remote.py        accès depuis un téléphone : modes, codes, sessions (contrôle d'accès : ../remote_gate.py)
+    tunnel.py        tunnel OpenTunnel, exécuté par Deno (frontend/tunnel/bridge.mjs)
     netinfo.py       détection de l'IP locale
   api/               routes REST
 frontend/src/        React + TypeScript (Vite)

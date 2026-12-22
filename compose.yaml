@@ -13,6 +13,8 @@ services:
       - "127.0.0.1:8765:8000"
       # Envoi sur mobile : n'écoute que pendant un partage actif (lien temporaire, lecture seule)
       - "8766:8766"
+      # Contrôle depuis le téléphone (Wi-Fi) : n'écoute que si activé dans l'app, session obligatoire
+      - "8767:8767"
     volumes:
       - ./data:/data
     environment:

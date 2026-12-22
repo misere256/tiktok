@@ -15,7 +15,7 @@ type Filter = number | "none" | null;
 type FormatFilter = "all" | "original" | "9:16";
 
 export default function LibraryPage({ filter }: { filter: Filter }) {
-  const { projects, reloadProjects, notify, confirm } = useApp();
+  const { projects, reloadProjects, notify, confirm, saveClips } = useApp();
   const [clips, setClips] = useState<Clip[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [format, setFormat] = useState<FormatFilter>("all");
@@ -65,7 +65,8 @@ export default function LibraryPage({ filter }: { filter: Filter }) {
   };
 
   const visible = clips.filter((c) => format === "all" || c.aspect === format);
-  const readyIds = visible.filter((c) => c.status === "ready").map((c) => c.id);
+  const readyClips = visible.filter((c) => c.status === "ready");
+  const readyIds = readyClips.map((c) => c.id);
 
   return (
     <div className="page">
@@ -98,10 +99,10 @@ export default function LibraryPage({ filter }: { filter: Filter }) {
         <button
           className="btn"
           disabled={!readyIds.length}
-          title="Envoyer les extraits affichés sur un téléphone"
-          onClick={() => setShareTarget({ clipIds: readyIds })}
+          title={sys.remote ? "Enregistrer les extraits affichés sur ce téléphone" : "Envoyer les extraits affichés sur un téléphone"}
+          onClick={() => (sys.remote ? saveClips(readyClips) : setShareTarget({ clipIds: readyIds }))}
         >
-          <Smartphone size={14} /> Envoyer sur mobile
+          {sys.remote ? <Download size={14} /> : <Smartphone size={14} />} {sys.remote ? "Tout enregistrer" : "Envoyer sur mobile"}
         </button>
       </div>
 
@@ -119,7 +120,7 @@ export default function LibraryPage({ filter }: { filter: Filter }) {
             <div className={`thumb ${c.aspect === "9:16" ? "contain" : ""}`}>
               {c.status === "ready" && c.file_url ? (
                 playing === c.id ? (
-                  <video src={c.file_url} autoPlay controls onEnded={() => setPlaying(null)} />
+                  <video src={c.file_url} autoPlay controls playsInline onEnded={() => setPlaying(null)} />
                 ) : (
                   <div onClick={() => setPlaying(c.id)} style={{ height: "100%" }}>
                     {c.thumb_url && <img src={c.thumb_url} alt="" loading="lazy" />}
@@ -155,13 +156,19 @@ export default function LibraryPage({ filter }: { filter: Filter }) {
               <ProjectSelect className="clip-project" value={c.project_id} onChange={(pid) => assign(c, pid)} emptyLabel="Sans projet" />
               <div className="clip-actions">
                 <span className="grow" />
-                {c.status === "ready" && (
+                {c.status === "ready" && !sys.remote && (
                   <button className="icon-btn" title="Envoyer sur mobile" onClick={() => setShareTarget({ clipIds: [c.id] })}>
                     <Smartphone size={15} />
                   </button>
                 )}
                 {c.file_url &&
-                  (sys.desktop ? (
+                  (sys.remote ? (
+                    c.status === "ready" && (
+                      <button className="btn sm save-btn" onClick={() => saveClips([c])}>
+                        <Download size={14} /> Enregistrer
+                      </button>
+                    )
+                  ) : sys.desktop ? (
                     <button className="icon-btn" title="Afficher dans le dossier" onClick={() => reveal(c.id)}>
                       <FolderOpen size={15} />
                     </button>

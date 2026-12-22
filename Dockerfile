@@ -26,7 +26,7 @@ RUN pip install -r requirements.txt
 COPY backend/entrypoint.sh /entrypoint.sh
 RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
 COPY backend/app ./app
-EXPOSE 8000 8766
+EXPOSE 8000 8766 8767
 ENTRYPOINT ["/entrypoint.sh"]
 
 # ---------- Dev : rechargement auto, frontend servi par Vite ----------

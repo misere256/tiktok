@@ -19,10 +19,18 @@ import TimeInput from "../components/TimeInput";
 import Timeline from "../components/Timeline";
 import YouTubePlayer, { type PlayerHandle } from "../components/YouTubePlayer";
 import { useApp } from "../context";
+import { setTrackedExports, trackedExports } from "../save";
+import { isTouch, useSystem } from "../system";
 import type { Aspect, ClipRequest, Range, VideoDetails } from "../types";
 import { clamp, fmtTime, fmtViews } from "../utils";
 
 const CROP_RATIO = 9 / 16 / (16 / 9); // largeur d'une fenêtre 9:16 dans une image 16:9
+
+/** Sur téléphone, un extrait de 20 s dans une vidéo d'une heure serait invisible : on cadre autour de lui */
+function frame(r: Range, duration: number): Range {
+  const pad = Math.max(8, (r.end - r.start) * 1.2);
+  return { start: clamp(r.start - pad, 0, duration), end: clamp(r.end + pad, 0, duration) };
+}
 
 interface PendingExport {
   items: ExportItem[];
@@ -31,6 +39,10 @@ interface PendingExport {
 
 export default function VideoPage({ provider, videoId }: { provider: string; videoId: string }) {
   const { activeProjectId, notify } = useApp();
+  const sys = useSystem();
+  const [touch] = useState(isTouch);
+  // Les téléphones exigent que la toute première lecture vienne d'un toucher dans le lecteur YouTube lui-même
+  const [started, setStarted] = useState(false);
   const player = useRef<PlayerHandle>(null);
   const previewEnd = useRef<number | null>(null);
 
@@ -56,11 +68,19 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
       .then((v) => {
         setVideo(v);
         const dur = v.duration ?? 0;
-        setView({ start: 0, end: dur || 1 });
-        setSel(v.moments[0] ? { start: v.moments[0].start, end: v.moments[0].end } : { start: 0, end: Math.min(10, dur || 10) });
+        const first = v.moments[0] ? { start: v.moments[0].start, end: v.moments[0].end } : { start: 0, end: Math.min(10, dur || 10) };
+        setSel(first);
+        setView(touch && dur ? frame(first, dur) : { start: 0, end: dur || 1 });
+        if (touch) setCurrent(first.start); // la lecture partira du pic
       })
       .catch((e: Error) => setError(e.message));
-  }, [provider, videoId]);
+  }, [provider, videoId, touch]);
+
+  useEffect(() => {
+    if (!playing || started) return;
+    const id = window.setTimeout(() => setStarted(true), 800); // une lecture refusée retombe avant
+    return () => window.clearTimeout(id);
+  }, [playing, started]);
 
   const duration = video?.duration ?? 0;
 
@@ -85,6 +105,15 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
     player.current?.seek(r.start, true);
     previewEnd.current = r.end;
   }, []);
+
+  const pickMoment = useCallback(
+    (m: Range) => {
+      setSel({ start: m.start, end: m.end });
+      if (touch) setView(frame(m, duration));
+      seek(m.start);
+    },
+    [touch, duration, seek],
+  );
 
   const togglePlay = useCallback(() => {
     previewEnd.current = null;
@@ -138,8 +167,8 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
       }));
       setBusy(true);
       try {
-        if (reqs.length === 1) await api.clips.create(reqs[0]);
-        else await api.clips.createMany(reqs);
+        const made = reqs.length === 1 ? [await api.clips.create(reqs[0])] : await api.clips.createMany(reqs);
+        if (sys.remote) setTrackedExports([...trackedExports(), ...made.map((c) => c.id)]);
         notify(
           reqs.length === 1
             ? `Extrait ${fmtTime(reqs[0].start)} → ${fmtTime(reqs[0].end)} ajouté à la file d'export`
@@ -154,7 +183,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
         setBusy(false);
       }
     },
-    [video, busy, label, projectId, aspect, cropX, notify],
+    [video, busy, label, projectId, aspect, cropX, notify, sys.remote],
   );
 
   const cutExport = useCallback((): PendingExport => ({ items: [{ ...sel }], origin: "manual" }), [sel]);
@@ -261,11 +290,12 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
               videoId={video.id}
               onTime={onTime}
               onPlayingChange={setPlaying}
+              startAt={touch ? sel.start : 0}
               onError={(c) => (c === 101 || c === 150) && setEmbedError(true)}
             />
-            <div className="stage-overlay" onClick={togglePlay}>
+            <div className={`stage-overlay ${touch && !started && !embedError ? "passthrough" : ""}`} onClick={togglePlay}>
               {aspect === "9:16" && <CropFrame cropX={cropX} onChange={setCropX} />}
-              {!playing && !embedError && (
+              {!playing && !embedError && (started || !touch) && (
                 <div className="stage-paused">
                   <Play size={22} fill="currentColor" />
                 </div>
@@ -290,11 +320,11 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
             </span>
             <div className="sep" />
             <label className="mark" title="Point d'entrée (touche I : à la tête de lecture)">
-              <span className="mark-tag">IN</span>
+              <span className="mark-tag">{touch ? "Début" : "IN"}</span>
               <TimeInput value={sel.start} onChange={(t) => t < sel.end - 0.2 && setSel({ ...sel, start: clamp(t, 0, duration) })} />
             </label>
             <label className="mark" title="Point de sortie (touche O : à la tête de lecture)">
-              <span className="mark-tag">OUT</span>
+              <span className="mark-tag">{touch ? "Fin" : "OUT"}</span>
               <TimeInput value={sel.end} onChange={(t) => t > sel.start + 0.2 && setSel({ ...sel, end: clamp(t, 0, duration) })} />
             </label>
             <button className="sel-len" title="Lire la sélection (P)" onClick={() => playRange(sel)}>
@@ -315,6 +345,15 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
             </div>
           </div>
 
+          {touch && (
+            <div className="touch-tools">
+              <button className="btn" onClick={() => setIn(player.current?.getTime() || current)}>Début ici</button>
+              <button className="btn" aria-label="Reculer d'une seconde" onClick={() => seek(current - 1)}>−1 s</button>
+              <button className="btn" aria-label="Avancer d'une seconde" onClick={() => seek(current + 1)}>+1 s</button>
+              <button className="btn" onClick={() => setOut(player.current?.getTime() || current)}>Fin ici</button>
+            </div>
+          )}
+
           {/* ---- Timeline ---- */}
           <Timeline
             duration={duration}
@@ -327,6 +366,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
             onSelChange={setSel}
             onSeek={(t) => seek(t)}
             onViewChange={setView}
+            onPickMoment={pickMoment}
           />
           <div className="shortcuts">
             <span><kbd className="kbd">Espace</kbd> lecture</span>
@@ -366,10 +406,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
                     <div
                       key={i}
                       className={`peak ${active ? "active" : ""} ${on ? "checked" : ""}`}
-                      onClick={() => {
-                        setSel({ start: m.start, end: m.end });
-                        seek(m.start);
-                      }}
+                      onClick={() => pickMoment(m)}
                       title="Clic : charger ce pic dans la timeline"
                     >
                       <button

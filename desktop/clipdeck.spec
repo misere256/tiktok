@@ -72,7 +72,7 @@ if IS_MAC:
             "LSMinimumSystemVersion": "10.15",
             "NSRequiresAquaSystemAppearance": False,
             "LSApplicationCategoryType": "public.app-category.video",
-            "NSLocalNetworkUsageDescription": "Clipdeck envoie tes extraits vers ton téléphone sur le même Wi-Fi.",
+            "NSLocalNetworkUsageDescription": "Clipdeck envoie tes extraits vers ton téléphone et peut être contrôlé depuis celui-ci sur le même Wi-Fi.",
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True, "NSAllowsArbitraryLoadsInWebContent": True},
         },
     )

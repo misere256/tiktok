@@ -6,28 +6,30 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .api import batch, clips, jobs as jobs_api, projects, share, system, videos
+from .api import batch, clips, jobs as jobs_api, projects, remote, share, system, videos
 from .config import FRONTEND_DIST, MEDIA_DIR
 from .db import init_db
 from .jobs import runner
-from .services import share as share_service
+from .services import remote as remote_service, share as share_service
 from .services import batch as _batch_handlers, clips as _clip_handlers  # noqa: F401  (enregistre les handlers)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(app_: FastAPI):
     init_db()
     share_service.cleanup_tmp()
     runner.start()
+    remote_service.startup(app_)
     yield
+    remote_service.shutdown()
     runner.shutdown()
 
 
 app = FastAPI(title="Clipdeck", version="0.1.0", lifespan=lifespan)
 
-for module in (projects, videos, clips, batch, share, system, jobs_api):
+for module in (projects, videos, clips, batch, share, remote, system, jobs_api):
     app.include_router(module.router, prefix="/api")
 
 

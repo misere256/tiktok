@@ -51,6 +51,11 @@ jobs:
       - name: Build
         run: python desktop/build.py
 
+      - name: Tests de sécurité de l'accès téléphone
+        shell: bash
+        working-directory: backend
+        run: python -m unittest discover -s tests
+
       - name: Test du serveur (API, interface et ses fichiers)
         shell: bash
         run: python desktop/smoke_test.py

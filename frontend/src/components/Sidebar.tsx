@@ -1,7 +1,12 @@
-import { FolderKanban, Library, Scissors, Search } from "lucide-react";
+import { FolderKanban, Library, ListTodo, Scissors, Search, Smartphone } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api } from "../api";
 import { useApp } from "../context";
+import { useSystem } from "../system";
+import type { RemoteMode } from "../types";
 import JobsPanel from "./JobsPanel";
 import ProjectSelect from "./ProjectSelect";
+import RemoteDialog from "./RemoteDialog";
 
 const NAV = [
   { id: "search", label: "Recherche", Icon: Search, href: "#/search" },
@@ -9,35 +14,63 @@ const NAV = [
   { id: "projects", label: "Projets", Icon: FolderKanban, href: "#/projects" },
 ];
 
+/** Colonne de gauche ; sur petit écran, devient une barre en bas avec un volet « Tâches » */
 export default function Sidebar({ section }: { section: string }) {
   const { activeProjectId, setActiveProjectId } = useApp();
+  const sys = useSystem();
   const active = section === "video" ? "search" : section;
+  const [sheet, setSheet] = useState(false);
+  const [running, setRunning] = useState(0);
+  const [phone, setPhone] = useState(false);
+  const [mode, setMode] = useState<RemoteMode>("off");
+
+  useEffect(() => setSheet(false), [section]);
+  useEffect(() => {
+    if (!sys.remote && !phone) api.remote.status().then((s) => setMode(s.mode)).catch(() => {});
+  }, [sys.remote, phone]);
 
   return (
-    <aside className="sidebar">
-      <div className="brand">
-        <span className="brand-mark">
-          <Scissors size={14} strokeWidth={2.5} />
-        </span>
-        Clipdeck
-      </div>
+    <>
+      {sheet && <div className="sheet-backdrop" onClick={() => setSheet(false)} />}
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-mark">
+            <Scissors size={14} strokeWidth={2.5} />
+          </span>
+          Clipdeck
+        </div>
 
-      <nav className="nav">
-        {NAV.map(({ id, label, Icon, href }) => (
-          <a key={id} href={href} className={active === id ? "active" : ""}>
-            <Icon size={16} />
-            {label}
-          </a>
-        ))}
-      </nav>
+        <nav className="nav">
+          {NAV.map(({ id, label, Icon, href }) => (
+            <a key={id} href={href} className={active === id && !sheet ? "active" : ""} onClick={() => setSheet(false)}>
+              <Icon size={16} />
+              {label}
+            </a>
+          ))}
+          <button className={`nav-more ${sheet ? "active" : ""}`} aria-expanded={sheet} onClick={() => setSheet((s) => !s)}>
+            <ListTodo size={16} />
+            Tâches
+            {running > 0 && <span className="count">{running}</span>}
+          </button>
+        </nav>
 
-      <div className="sidebar-section">
-        <div className="label">Projet actif</div>
-        <ProjectSelect value={activeProjectId} onChange={setActiveProjectId} emptyLabel="Aucun" />
-        <div className="hint">Les nouveaux extraits y sont rangés par défaut.</div>
-      </div>
-
-      <JobsPanel />
-    </aside>
+        <div className={`sidebar-extra ${sheet ? "open" : ""}`}>
+          <div className="sidebar-section">
+            <div className="label">Projet actif</div>
+            <ProjectSelect value={activeProjectId} onChange={setActiveProjectId} emptyLabel="Aucun" />
+            <div className="hint">Les nouveaux extraits y sont rangés par défaut.</div>
+          </div>
+          <JobsPanel onRunning={setRunning} />
+          {!sys.remote && (
+            <button className="phone-btn" onClick={() => setPhone(true)}>
+              <Smartphone size={16} />
+              <span className="grow">Téléphone</span>
+              {mode !== "off" && <span className="phone-on">{mode === "lan" ? "Wi-Fi" : "Partout"}</span>}
+            </button>
+          )}
+        </div>
+      </aside>
+      {phone && <RemoteDialog onClose={() => setPhone(false)} />}
+    </>
   );
 }

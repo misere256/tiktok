@@ -1,12 +1,15 @@
+import ReadyClips from "./components/ReadyClips";
 import Sidebar from "./components/Sidebar";
 import LibraryPage from "./pages/LibraryPage";
 import ProjectsPage from "./pages/ProjectsPage";
 import SearchPage from "./pages/SearchPage";
 import VideoPage from "./pages/VideoPage";
 import { useRoute } from "./router";
+import { useSystem } from "./system";
 
 export default function App() {
   const route = useRoute();
+  const sys = useSystem();
   const [section, ...rest] = route.path;
 
   let page;
@@ -25,6 +28,7 @@ export default function App() {
     <div className="layout">
       <Sidebar section={section ?? "search"} />
       <main className="main">{page}</main>
+      {sys.remote && <ReadyClips />}
     </div>
   );
 }

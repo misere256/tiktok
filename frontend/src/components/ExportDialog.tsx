@@ -1,6 +1,7 @@
 import { Loader2, RectangleHorizontal, RectangleVertical, Scissors, X } from "lucide-react";
 import { useEffect, useRef, type FormEvent } from "react";
 import { useApp } from "../context";
+import { isTouch } from "../system";
 import type { Aspect, Range, VideoDetails } from "../types";
 import { fmtTime } from "../utils";
 import ProjectSelect from "./ProjectSelect";
@@ -40,7 +41,7 @@ export default function ExportDialog(p: Props) {
   const projectName = projects.find((x) => x.id === p.projectId)?.title ?? "Aucun projet";
 
   useEffect(() => {
-    labelRef.current?.focus();
+    if (!isTouch()) labelRef.current?.focus(); // sur téléphone, le clavier masquerait la fenêtre
     const onKey = (e: KeyboardEvent) => {
       // Une autre boîte (ex. « Nouveau projet ») ou un menu ouvert par-dessus garde la main
       if (e.key !== "Escape" || document.querySelectorAll(".dialog-backdrop").length > 1 || document.querySelector(".select-menu")) return;

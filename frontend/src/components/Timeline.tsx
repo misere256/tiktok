@@ -14,6 +14,8 @@ interface Props {
   onSelChange: (r: Range) => void;
   onSeek: (t: number) => void;
   onViewChange: (v: Range) => void;
+  /** Choix d'un pic (par défaut : sélectionne et va au début) */
+  onPickMoment?: (m: Moment) => void;
 }
 
 const MIN_SEL = 0.2;
@@ -51,6 +53,9 @@ export default function Timeline(props: Props) {
   const areaRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
+  // Doigts posés sur la timeline ; à deux : pincer zoome, glisser déplace
+  const touches = useRef(new Map<number, number>());
+  const pinch = useRef<{ dist: number; len: number; t: number } | null>(null);
   const lastSeek = useRef(0);
   const latest = useRef(props);
   latest.current = props;
@@ -82,6 +87,17 @@ export default function Timeline(props: Props) {
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, e.clientX);
+      if (touches.current.size === 2) {
+        const [a, b] = [...touches.current.values()];
+        const v = latest.current.view;
+        drag.current = null;
+        pinch.current = { dist: Math.max(20, Math.abs(a - b)), len: v.end - v.start, t: tAt((a + b) / 2) };
+        areaRef.current!.setPointerCapture(e.pointerId);
+      }
+      if (touches.current.size > 1) return;
+    }
     const role = (e.target as HTMLElement).closest<HTMLElement>("[data-role]")?.dataset.role;
     const t = tAt(e.clientX);
     const { sel: s, onSeek, onSelChange, moments: ms } = latest.current;
@@ -91,6 +107,7 @@ export default function Timeline(props: Props) {
       drag.current = { kind: "range", offset: t - s.start, startX: e.clientX, moved: false };
     } else if (role?.startsWith("moment:")) {
       const m = ms[Number(role.slice(7))];
+      if (latest.current.onPickMoment) return latest.current.onPickMoment(m);
       onSelChange({ start: m.start, end: m.end });
       onSeek(m.start);
       return;
@@ -109,6 +126,17 @@ export default function Timeline(props: Props) {
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, e.clientX);
+    if (pinch.current && touches.current.size === 2) {
+      const { duration: dur, onViewChange: change } = latest.current;
+      const [a, b] = [...touches.current.values()];
+      const r = trackRef.current!.getBoundingClientRect();
+      const l = clamp((pinch.current.len * pinch.current.dist) / Math.max(20, Math.abs(a - b)), Math.min(MIN_VIEW, dur), dur);
+      // L'instant pris entre les doigts reste sous les doigts
+      const start = clamp(pinch.current.t - (((a + b) / 2 - r.left) / r.width) * l, 0, dur - l);
+      change({ start, end: start + l });
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const { sel: s, duration: dur, onSelChange, onSeek } = latest.current;
@@ -132,7 +160,13 @@ export default function Timeline(props: Props) {
     }
   };
 
+  const release = (e: ReactPointerEvent<HTMLDivElement>) => {
+    touches.current.delete(e.pointerId);
+    if (touches.current.size < 2) pinch.current = null;
+  };
+
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    release(e);
     const d = drag.current;
     drag.current = null;
     if (d?.kind === "range" && !d.moved) latest.current.onSeek(tAt(e.clientX));
@@ -187,7 +221,10 @@ export default function Timeline(props: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerCancel={(e) => {
+          release(e);
+          drag.current = null;
+        }}
       >
         <div className="tl-ruler">
           {ticks.out.map((t) => (

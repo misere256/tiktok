@@ -2,8 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from "./api";
 import Dialog, { type DialogRequest } from "./components/Dialog";
 import { JOBS_CHANGED } from "./components/JobsPanel";
+import SaveDialog from "./components/SaveDialog";
 import Toasts, { type Toast } from "./components/Toasts";
-import type { Project } from "./types";
+import { canSaveToPhotos, startDownload } from "./save";
+import type { Clip, Project } from "./types";
 
 interface AppState {
   projects: Project[];
@@ -14,7 +16,9 @@ interface AppState {
   /** Ouvre une boîte de dialogue « nouveau projet » et renvoie le projet créé */
   newProjectDialog: () => Promise<Project | null>;
   notify: (text: string, kind?: Toast["kind"]) => void;
-  confirm: (title: string, message?: string, danger?: boolean) => Promise<boolean>;
+  confirm: (title: string, message?: string, danger?: boolean, confirmLabel?: string) => Promise<boolean>;
+  /** Enregistre des extraits sur l'appareil qui affiche la page (téléphone) */
+  saveClips: (clips: Clip[]) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -25,6 +29,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activeProjectId, setActive] = useState<number | null>(() => Number(localStorage.getItem(ACTIVE_KEY)) || null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
+  const [saving, setSaving] = useState<Clip[] | null>(null);
   const toastId = useRef(0);
 
   const reloadProjects = useCallback(async () => {
@@ -90,14 +95,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const confirm = useCallback(
-    (title: string, message?: string, danger = false) =>
+    (title: string, message?: string, danger = false, confirmLabel?: string) =>
       new Promise<boolean>((resolve) => {
         setDialog({
           kind: "confirm",
           title,
           message,
           danger,
-          confirmLabel: danger ? "Supprimer" : "Confirmer",
+          confirmLabel: confirmLabel ?? (danger ? "Supprimer" : "Confirmer"),
           onClose: (value) => {
             setDialog(null);
             resolve(value === true);
@@ -107,15 +112,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const saveClips = useCallback((clips: Clip[]) => {
+    const list = clips.filter((c) => c.status === "ready" && c.file_url);
+    if (!list.length) return;
+    // Un seul fichier hors iPhone : téléchargement immédiat, sans étape de plus
+    if (list.length === 1 && !canSaveToPhotos()) startDownload(list[0]);
+    else setSaving(list);
+  }, []);
+
   const value = useMemo(
-    () => ({ projects, activeProjectId, setActiveProjectId, reloadProjects, createProject, newProjectDialog, notify, confirm }),
-    [projects, activeProjectId, setActiveProjectId, reloadProjects, createProject, newProjectDialog, notify, confirm],
+    () => ({ projects, activeProjectId, setActiveProjectId, reloadProjects, createProject, newProjectDialog, notify, confirm, saveClips }),
+    [projects, activeProjectId, setActiveProjectId, reloadProjects, createProject, newProjectDialog, notify, confirm, saveClips],
   );
 
   return (
     <Ctx.Provider value={value}>
       {children}
       <Toasts toasts={toasts} onDismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+      {saving && <SaveDialog clips={saving} onClose={() => setSaving(null)} />}
       {dialog && <Dialog request={dialog} />}
     </Ctx.Provider>
   );

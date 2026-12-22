@@ -25,6 +25,7 @@ def info():
         "platform": PLATFORM,
         "airdrop": DESKTOP and desktop.airdrop is not None,
         "media_dir": str(MEDIA_DIR / "clips") if DESKTOP else None,
+        "remote": False,  # True quand la page est ouverte depuis un téléphone (voir remote_gate.py)
     }
 
 

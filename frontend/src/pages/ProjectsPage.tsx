@@ -1,14 +1,16 @@
-import { FolderKanban, Pin, Plus, Smartphone, Trash2 } from "lucide-react";
+import { Download, FolderKanban, Pin, Plus, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import Select from "../components/Select";
 import ShareDialog, { type ShareTarget } from "../components/ShareDialog";
 import { useApp } from "../context";
+import { useSystem } from "../system";
 import type { Project } from "../types";
 import { fmtDate, PROJECT_STATUSES } from "../utils";
 
 export default function ProjectsPage() {
-  const { projects, createProject, reloadProjects, activeProjectId, setActiveProjectId, notify, confirm } = useApp();
+  const { projects, createProject, reloadProjects, activeProjectId, setActiveProjectId, notify, confirm, saveClips } = useApp();
+  const sys = useSystem();
   const [title, setTitle] = useState("");
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
@@ -41,12 +43,24 @@ export default function ProjectsPage() {
     await reloadProjects();
   };
 
+  /** Sur téléphone : enregistre les extraits du projet sur l'appareil ; sur le PC : les envoie par QR code */
+  const send = async (p: Project) => {
+    if (!sys.remote) return setShareTarget({ projectId: p.id });
+    try {
+      const ready = (await api.clips.list({ projectId: p.id })).filter((c) => c.status === "ready");
+      if (ready.length) saveClips(ready);
+      else notify("Aucun extrait prêt dans ce projet");
+    } catch (e) {
+      notify((e as Error).message, "error");
+    }
+  };
+
   return (
     <div className="page" style={{ maxWidth: 1000 }}>
       <div className="page-head">
         <h1>Projets</h1>
         <div className="spacer" />
-        <form className="row" onSubmit={submit}>
+        <form className="row new-project" onSubmit={submit}>
           <input style={{ width: 280 }} placeholder="Nom du nouveau projet" value={title} onChange={(e) => setTitle(e.target.value)} />
           <button className="btn primary" disabled={!title.trim()}>
             <Plus size={14} /> Créer
@@ -61,7 +75,7 @@ export default function ProjectsPage() {
           <span>Un projet regroupe les extraits d'une vidéo à monter.</span>
         </div>
       ) : (
-        <table className="table">
+        <table className="table projects-table">
           <thead>
             <tr>
               <th>Nom</th>
@@ -111,11 +125,11 @@ export default function ProjectsPage() {
                   <div className="row" style={{ gap: 2, justifyContent: "flex-end" }}>
                     <button
                       className="icon-btn"
-                      title="Envoyer les extraits du projet sur mobile"
+                      title={sys.remote ? "Enregistrer les extraits sur ce téléphone" : "Envoyer les extraits du projet sur mobile"}
                       disabled={!p.clip_count}
-                      onClick={() => setShareTarget({ projectId: p.id })}
+                      onClick={() => send(p)}
                     >
-                      <Smartphone size={15} />
+                      {sys.remote ? <Download size={15} /> : <Smartphone size={15} />}
                     </button>
                     <button
                       className="icon-btn"

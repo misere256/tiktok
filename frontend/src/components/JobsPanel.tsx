@@ -11,7 +11,7 @@ const KIND_LABELS: Record<string, string> = {
 /** Notifie le reste de l'app quand une tâche se termine (la bibliothèque se rafraîchit) */
 export const JOBS_CHANGED = "clipdeck:jobs-changed";
 
-export default function JobsPanel() {
+export default function JobsPanel({ onRunning }: { onRunning?: (n: number) => void }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const finished = useRef(new Set<number>());
 
@@ -38,6 +38,7 @@ export default function JobsPanel() {
   }, []);
 
   const running = jobs.filter((j) => j.status === "running" || j.status === "queued");
+  useEffect(() => onRunning?.(running.length), [running.length, onRunning]);
 
   return (
     <div className="jobs">

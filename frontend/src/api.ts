@@ -1,10 +1,15 @@
-import type { Aspect, Clip, ClipRequest, Job, Project, SearchPage, ShareConfig, ShareInfo, SystemInfo, VideoDetails } from "./types";
+import type { Aspect, Clip, ClipRequest, Job, Project, RemoteMode, RemotePairing, RemoteStatus, SearchPage, ShareConfig, ShareInfo, SystemInfo, VideoDetails } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
+  if (res.status === 401) {
+    // Téléphone déconnecté depuis le PC : la page rechargée demande un nouveau code
+    window.location.reload();
+    return new Promise<T>(() => {});
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -66,6 +71,13 @@ export const api = {
       request<ShareInfo>("/share", { method: "POST", body: json(body) }),
     status: (token: string) => request<{ expires_at: number; downloads: number }>(`/share/${token}`),
     revoke: (token: string) => request<{ ok: boolean }>(`/share/${token}`, { method: "DELETE" }),
+  },
+  remote: {
+    status: () => request<RemoteStatus>("/remote"),
+    setMode: (mode: RemoteMode) => request<RemoteStatus>("/remote", { method: "PUT", body: json({ mode }) }),
+    pair: (host?: string) => request<RemotePairing>("/remote/pair", { method: "POST", body: json({ host: host ?? null }) }),
+    revoke: (id: string) => request<RemoteStatus>(`/remote/devices/${id}`, { method: "DELETE" }),
+    reset: () => request<RemoteStatus>("/remote/reset", { method: "POST" }),
   },
   system: {
     info: () => request<SystemInfo>("/system"),

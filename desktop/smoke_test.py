@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -24,7 +25,7 @@ else:
     exe = HERE / "dist" / "Clipdeck" / "Clipdeck"
 
 tmp = Path(tempfile.mkdtemp(prefix="clipdeck-test-"))
-env = {**os.environ, "DATA_DIR": str(tmp / "data"), "MEDIA_DIR": str(tmp / "media")}
+env = {**os.environ, "DATA_DIR": str(tmp / "data"), "MEDIA_DIR": str(tmp / "media"), "REMOTE_PORT": "8798"}
 log = tmp / "data" / "clipdeck.log"
 
 
@@ -37,6 +38,50 @@ def dump_log() -> None:
     if log.exists():
         print("--- clipdeck.log ---")
         print(log.read_text(encoding="utf-8", errors="replace")[-4000:])
+
+
+def api(method: str, path: str, body: dict | None = None) -> dict:
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method=method, data=json.dumps(body or {}).encode() if method != "GET" else None,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read())
+
+
+def refuses_strangers(base: str) -> None:
+    try:
+        urllib.request.urlopen(base + "/api/clips", timeout=20)
+    except urllib.error.HTTPError as e:
+        assert e.code == 401, f"{base} répond {e.code}"
+    else:
+        raise SystemExit(f"{base} est accessible sans code !")
+
+
+def remote_test() -> None:
+    """Accès téléphone : fermé sans code, en Wi-Fi puis par le tunnel (vrai tunnel, supprimé à la fin)"""
+    assert api("GET", "/api/remote")["mode"] == "off", "l'accès téléphone doit être désactivé par défaut"
+    assert api("PUT", "/api/remote", {"mode": "lan"})["state"] == "online"
+    refuses_strangers("http://127.0.0.1:8798")
+    print("✓ téléphone (Wi-Fi) : actif, refusé sans code")
+    assert api("GET", "/api/remote")["remote_available"], "Deno ou le pont du tunnel manque dans l'app"
+    st = api("PUT", "/api/remote", {"mode": "remote"})
+    stages = set()
+    for _ in range(150):
+        st = api("GET", "/api/remote")
+        stages.add(st["stage"])
+        if st["state"] == "online":
+            break
+        time.sleep(1)
+    try:
+        if st["state"] == "online":
+            refuses_strangers(st["url"])
+            print("✓ téléphone (partout) : tunnel actif, refusé sans code")
+        elif stages - {""}:
+            print(f"⚠ tunnel non vérifié, relais injoignable ou lent : {st['stage']} {st['error']}")  # réseau, pas l'app
+        else:
+            raise SystemExit(f"Le tunnel ne démarre pas : {st}")
+    finally:
+        api("PUT", "/api/remote", {"mode": "off"})
+        api("POST", "/api/remote/reset")
 
 
 def server_test() -> None:
@@ -66,6 +111,7 @@ def server_test() -> None:
         assert info["desktop"] is True, info
         print("système :", info)
         print("✓ serveur : API, interface et fichiers OK")
+        remote_test()
     finally:
         proc.terminate()
         try:

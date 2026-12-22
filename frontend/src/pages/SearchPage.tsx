@@ -4,6 +4,7 @@ import { api } from "../api";
 import ProjectSelect from "../components/ProjectSelect";
 import Select from "../components/Select";
 import { useApp } from "../context";
+import { isTouch } from "../system";
 import { navigate } from "../router";
 import type { Aspect, VideoSummary } from "../types";
 import { fmtTime, fmtViews } from "../utils";
@@ -138,7 +139,7 @@ export default function SearchPage({ query }: { query: string }) {
         <form className="search-bar" onSubmit={submit}>
           <Search size={15} />
           <input
-            autoFocus
+            autoFocus={!isTouch()}
             placeholder="Rechercher sur YouTube ou coller un lien…"
             value={input}
             onChange={(e) => setInput(e.target.value)}

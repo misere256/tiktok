@@ -30,3 +30,10 @@ SHARE_PORT = int(os.environ.get("SHARE_PORT", "8766"))
 SHARE_PUBLIC_PORT = int(os.environ.get("SHARE_PUBLIC_PORT", str(SHARE_PORT)))
 SHARE_TTL = int(os.environ.get("SHARE_TTL", "600"))
 LAN_IP = os.environ.get("CLIPDECK_LAN_IP", "").strip()
+
+# Contrôle depuis le téléphone : serveur séparé, authentifié (voir services/remote.py)
+REMOTE_PORT = int(os.environ.get("REMOTE_PORT", "8767"))
+REMOTE_PUBLIC_PORT = int(os.environ.get("REMOTE_PUBLIC_PORT", str(REMOTE_PORT)))
+REMOTE_STATE = DATA_DIR / "remote.json"
+TUNNEL_DIR = DATA_DIR / "tunnel"
+TUNNEL_SCRIPT = FRONTEND_DIST / "tunnel" / "bridge.js"
