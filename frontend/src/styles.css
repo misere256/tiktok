@@ -293,8 +293,10 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
   transition: border-color .12s, background .12s;
 }
 .select-trigger:hover { border-color: var(--border-strong); }
-.select-trigger:focus-visible, .select-trigger.open { outline: none; border-color: var(--text-3); }
-.select-trigger.sm { height: 28px; font-size: 12px; padding: 0 6px 0 8px; gap: 6px; }
+.select-trigger.open { outline: none; border-color: var(--text-3); }
+/* Règle séparée : un moteur sans :focus-visible ignorerait aussi .open s'ils étaient regroupés */
+.select-trigger:focus-visible { outline: none; border-color: var(--text-3); }
+.select-trigger.sm { display: inline-flex; height: 28px; font-size: 12px; padding: 0 6px 0 8px; gap: 6px; }
 .select-chevron { color: var(--text-3); flex-shrink: 0; transition: transform .15s; }
 .select-trigger.open .select-chevron { transform: rotate(180deg); }
 .select-menu {
@@ -393,7 +395,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .peaks-toggle:focus-visible, .check:focus-visible { outline: 2px solid var(--text-3); outline-offset: 1px; }
 
 /* ============ Modale d'export ============ */
-.export-dialog { width: min(760px, calc(100vw - 40px)); padding: 0; gap: 0; }
+.export-dialog { width: min(760px, calc(100vw - 40px)); padding: 0; display: flex; flex-direction: column; gap: 0; }
 .export-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 14px; border-bottom: 1px solid var(--border); }
 .export-head .hint { margin-top: 2px; }
 .export-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; }
@@ -434,7 +436,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .transport-end { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 
 /* ============ Envoi sur mobile ============ */
-.share-dialog { width: min(600px, calc(100vw - 40px)); padding: 0; gap: 0; }
+.share-dialog { width: min(600px, calc(100vw - 40px)); padding: 0; display: flex; flex-direction: column; gap: 0; }
 .share-body { display: flex; gap: 22px; padding: 20px 18px; min-height: 220px; }
 .share-qr-col { display: flex; flex-direction: column; align-items: center; gap: 10px; flex-shrink: 0; }
 .share-qr { width: 196px; height: 196px; background: #fff; border-radius: var(--radius); padding: 4px; display: flex; align-items: center; justify-content: center; }
@@ -458,3 +460,14 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .page-head > * { flex-shrink: 0; }
 .page-head h1, .page-head .dim, .segmented button { white-space: nowrap; }
 .page-head .spacer { flex-shrink: 1; min-width: 0; }
+
+/* ---------- Compatibilité anciens moteurs (Safari < 15, ex. app Mac sur macOS 10.15 / 11) ----------
+   aspect-ratio n'existe pas : les ratios sont donnés par la méthode du padding (même rendu).
+   L'espacement `gap` des mises en page flex (absent avant Safari 14.1) est émulé par compat.ts. */
+@supports not (aspect-ratio: 1 / 1) {
+  .thumb::before, .stage::before, .recap-preview:not(.vertical) .recap-img::before {
+    content: ""; display: block; padding-top: 56.25%;
+  }
+  .thumb img, .thumb video { position: absolute; top: 0; left: 0; }
+  .recap-preview.vertical .recap-img { width: 84.375px; } /* 150 px de haut × 9/16 */
+}
