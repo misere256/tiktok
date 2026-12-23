@@ -1,4 +1,4 @@
-import { Maximize2, ScanLine, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize2, Play, ScanLine, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { Chapter, HeatPoint, Moment, Range } from "../types";
 import { clamp, fmtTime } from "../utils";
@@ -16,6 +16,9 @@ interface Props {
   onViewChange: (v: Range) => void;
   /** Choix d'un pic (par défaut : sélectionne et va au début) */
   onPickMoment?: (m: Moment) => void;
+  /** Version téléphone : une seule rangée sous la piste, le zoom se fait en pinçant */
+  compact?: boolean;
+  onPlaySelection?: () => void;
 }
 
 const MIN_SEL = 0.2;
@@ -49,7 +52,7 @@ export function zoomView(view: Range, duration: number, factor: number, anchor: 
 }
 
 export default function Timeline(props: Props) {
-  const { duration, heatmap, moments, chapters, current, sel, view, onViewChange } = props;
+  const { duration, heatmap, moments, chapters, current, sel, view, onViewChange, compact } = props;
   const areaRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -199,11 +202,11 @@ export default function Timeline(props: Props) {
   const path = useMemo(() => heatPath(heatmap, duration, view), [heatmap, duration, view]);
 
   const ticks = useMemo(() => {
-    const step = STEPS.find((s) => len / s <= 10) ?? 3600;
+    const step = STEPS.find((s) => len / s <= (compact ? 5 : 10)) ?? 3600;
     const out: number[] = [];
     for (let t = Math.ceil(view.start / step) * step; t <= view.end; t += step) out.push(t);
     return { step, out };
-  }, [view.start, view.end, len]);
+  }, [view.start, view.end, len, compact]);
 
   const zoomAround = (factor: number) => onViewChange(zoomView(view, duration, factor, clamp(current, view.start, view.end)));
   const fitSelection = () => {
@@ -212,6 +215,8 @@ export default function Timeline(props: Props) {
     const end = clamp(sel.end + pad, 0, duration);
     onViewChange(end - start < MIN_VIEW ? zoomView({ start, end }, duration, MIN_VIEW / (end - start), (start + end) / 2) : { start, end });
   };
+
+  const whole = len >= duration - 0.01;
 
   return (
     <div className="timeline">
@@ -288,6 +293,21 @@ export default function Timeline(props: Props) {
         <div className="tl-playhead" style={{ left: `${pct(current)}%` }} />
       </div>
 
+      {compact ? (
+        <div className="tl-foot">
+          <button className="sel-len" aria-label="Lire la sélection" onClick={props.onPlaySelection}>
+            <Play size={11} fill="currentColor" /> {sel.end - sel.start < 60 ? `${(sel.end - sel.start).toFixed(1)} s` : fmtTime(sel.end - sel.start)}
+          </button>
+          <Overview {...props} />
+          <button
+            className="icon-btn"
+            aria-label={whole ? "Cadrer la sélection" : "Voir toute la vidéo"}
+            onClick={() => (whole ? fitSelection() : onViewChange({ start: 0, end: duration }))}
+          >
+            {whole ? <ScanLine size={16} /> : <Maximize2 size={15} />}
+          </button>
+        </div>
+      ) : (
       <div className="tl-foot">
         <Overview {...props} />
         <button className="icon-btn" title="Dézoomer" onClick={() => zoomAround(1.6)}>
@@ -303,6 +323,7 @@ export default function Timeline(props: Props) {
           <Maximize2 size={14} />
         </button>
       </div>
+      )}
     </div>
   );
 }

@@ -1,15 +1,10 @@
-# Construit l'app installable Clipdeck : Mac Intel par défaut, Windows et Apple Silicon sur demande.
+# Construit l'app installable Clipdeck pour Windows et macOS (Intel + Apple Silicon).
 # - Lancement manuel : onglet Actions → « Build desktop » → Run workflow (fichiers dans les artifacts)
 # - Tag v* (ex. v0.2.0) : les fichiers sont en plus publiés dans une Release GitHub
 name: Build desktop
 
 on:
   workflow_dispatch:
-    inputs:
-      all:
-        description: Tous les systèmes (Windows et Apple Silicon en plus du Mac Intel)
-        type: boolean
-        default: false
   push:
     tags: ["v*"]
 
@@ -26,8 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Release (tag) : Mac Intel seulement. Les autres systèmes : lancement manuel avec « Tous les systèmes »
-        include: ${{ fromJSON(inputs.all && '[{"os":"macos-15-intel","name":"macos-intel"},{"os":"macos-15","name":"macos-apple-silicon"},{"os":"windows-latest","name":"windows"}]' || '[{"os":"macos-15-intel","name":"macos-intel"}]') }}
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-15          # Apple Silicon
+            name: macos-apple-silicon
+          - os: macos-15-intel    # Intel (anciens Mac)
+            name: macos-intel
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

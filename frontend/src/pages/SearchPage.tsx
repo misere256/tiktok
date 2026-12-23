@@ -182,13 +182,13 @@ export default function SearchPage({ query }: { query: string }) {
             {next ? " chargés" : ""}
           </span>
           <button className="btn ghost sm" onClick={selectAll}>
-            {allSelected ? "Désélectionner tout" : "Tout sélectionner (chargés)"}
+            {allSelected ? "Désélectionner tout" : "Tout sélectionner"}
           </button>
           {selected.size === 0 && <span className="dim">Astuce : coche des vidéos pour extraire leurs pics en lot</span>}
         </div>
       )}
 
-      <div className={`grid ${selected.size ? "selecting" : ""}`}>
+      <div className={`grid results ${selected.size ? "selecting" : ""}`}>
         {results.map((v) => {
           const isSel = selected.has(v.id);
           return (

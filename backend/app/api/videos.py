@@ -1,6 +1,7 @@
 import re
 
-from fastapi import APIRouter, Header, HTTPException, Query, Response
+from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
 
 from ..providers import ProviderError, get_provider, list_providers
 from ..providers.base import CursorExpired, SearchPage, VideoSummary
@@ -37,19 +38,34 @@ def search(
 
 @router.get("/{provider}/{video_id}/preview")
 def preview(provider: str, video_id: str, range_: str = Header("bytes=0-", alias="Range")):
-    """Vidéo légère relayée au lecteur de l'app, par morceaux : pour les vidéos dont la lecture intégrée est bloquée."""
+    """Vidéo légère relayée au lecteur de l'app : pour les vidéos dont la lecture intégrée est bloquée."""
     m = re.fullmatch(r"bytes=(\d{1,15})-(\d{0,15})", range_.strip())
     if not m or (m[2] and int(m[2]) < int(m[1])):
         raise HTTPException(416, "Plage invalide")
+    wanted = int(m[2]) if m[2] else None
     try:
-        c = get_provider(provider).preview_chunk(video_id, int(m[1]), int(m[2]) if m[2] else None)
+        source = get_provider(provider)
+        c = source.preview_chunk(video_id, int(m[1]), wanted)
     except ValueError as exc:
         raise HTTPException(416, "Plage invalide") from exc
     except ProviderError as exc:
         raise HTTPException(502, str(exc)) from exc
-    return Response(c.data, 206, media_type=c.content_type, headers={
+    last = c.total - 1 if wanted is None else min(wanted, c.total - 1)
+
+    def body():
+        # Toute la plage demandée est envoyée (Safari l'exige), un morceau d'avance au plus :
+        # si le lecteur se déplace, il coupe la connexion et le relais s'arrête
+        pos, chunk = c.start, c.data
+        while chunk:
+            yield chunk
+            pos += len(chunk)
+            if pos > last:
+                return
+            chunk = source.preview_chunk(video_id, pos, last).data
+
+    return StreamingResponse(body(), 206, media_type=c.content_type, headers={
         "Accept-Ranges": "bytes", "Cache-Control": "no-store",
-        "Content-Range": f"bytes {c.start}-{c.start + len(c.data) - 1}/{c.total}",
+        "Content-Range": f"bytes {c.start}-{last}/{c.total}", "Content-Length": str(last - c.start + 1),
     })
 
 

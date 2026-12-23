@@ -25,7 +25,7 @@ export default function App() {
   }
 
   return (
-    <div className="layout">
+    <div className={`layout ${section === "video" ? "editing" : ""}`}>
       <Sidebar section={section ?? "search"} />
       <main className="main">{page}</main>
       {sys.remote && <ReadyClips />}

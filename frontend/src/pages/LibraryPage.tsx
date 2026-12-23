@@ -7,7 +7,7 @@ import Select from "../components/Select";
 import ShareDialog, { type ShareTarget } from "../components/ShareDialog";
 import { useApp } from "../context";
 import { navigate } from "../router";
-import { useSystem } from "../system";
+import { useCompact, useSystem } from "../system";
 import type { Clip } from "../types";
 import { fmtTime } from "../utils";
 
@@ -22,6 +22,7 @@ export default function LibraryPage({ filter }: { filter: Filter }) {
   const [playing, setPlaying] = useState<number | null>(null);
   const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
   const sys = useSystem();
+  const compact = useCompact();
   const reveal = (clipId?: number) => api.system.reveal(clipId).catch((e: Error) => notify(e.message, "error"));
 
   const load = useCallback(async () => {
@@ -70,14 +71,14 @@ export default function LibraryPage({ filter }: { filter: Filter }) {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head library-head">
         <h1>Bibliothèque</h1>
         <span className="dim">{visible.length} extrait{visible.length > 1 ? "s" : ""}</span>
         <div className="spacer" />
         <div className="segmented">
           {(["all", "original", "9:16"] as const).map((f) => (
             <button key={f} className={format === f ? "active" : ""} onClick={() => setFormat(f)}>
-              {f === "all" ? "Tous formats" : f === "original" ? "16:9" : "9:16"}
+              {f === "all" ? (compact ? "Tous" : "Tous formats") : f === "original" ? "16:9" : "9:16"}
             </button>
           ))}
         </div>
@@ -116,7 +117,7 @@ export default function LibraryPage({ filter }: { filter: Filter }) {
 
       <div className="grid">
         {visible.map((c) => (
-          <div key={c.id} className="card clip-card">
+          <div key={c.id} className={`card clip-card ${playing === c.id ? "playing" : ""}`}>
             <div className={`thumb ${c.aspect === "9:16" ? "contain" : ""}`}>
               {c.status === "ready" && c.file_url ? (
                 playing === c.id ? (

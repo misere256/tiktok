@@ -11,6 +11,7 @@ import {
   Repeat,
   Scissors,
   VideoOff,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
@@ -21,7 +22,7 @@ import Timeline from "../components/Timeline";
 import YouTubePlayer, { type PlayerHandle } from "../components/YouTubePlayer";
 import { useApp } from "../context";
 import { setTrackedExports, trackedExports } from "../save";
-import { isTouch, useSystem } from "../system";
+import { isTouch, useCompact, useSystem } from "../system";
 import type { Aspect, ClipRequest, Range, VideoDetails } from "../types";
 import { clamp, fmtTime, fmtViews } from "../utils";
 
@@ -42,6 +43,8 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
   const { activeProjectId, notify } = useApp();
   const sys = useSystem();
   const [touch] = useState(isTouch);
+  const compact = useCompact();
+  const [peaksOpen, setPeaksOpen] = useState(false); // téléphone : volet de la liste des pics
   // Les téléphones exigent que la toute première lecture vienne d'un toucher dans le lecteur YouTube lui-même
   const [started, setStarted] = useState(false);
   const player = useRef<PlayerHandle>(null);
@@ -53,8 +56,10 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
   const [local, setLocal] = useState(false);
   const [embedError, setEmbedError] = useState(false);
   const wantPlay = useRef(false);
+  const playingNow = useRef(false);
   const [current, setCurrent] = useState(0);
   const [playing, setPlaying] = useState(false);
+  playingNow.current = playing;
   const [sel, setSel] = useState<Range>({ start: 0, end: 10 });
   const [view, setView] = useState<Range>({ start: 0, end: 1 });
 
@@ -106,11 +111,19 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
     [duration],
   );
 
+  const hintTouch = useCallback(() => {
+    if (!touch || started || local) return;
+    window.setTimeout(() => {
+      if (!playingNow.current) notify("Touche d'abord la vidéo pour lancer la lecture");
+    }, 1500);
+  }, [touch, started, local, notify]);
+
   const playRange = useCallback((r: Range) => {
     wantPlay.current = true;
     player.current?.seek(r.start, true);
     previewEnd.current = r.end;
-  }, []);
+    hintTouch();
+  }, [hintTouch]);
 
   const pickMoment = useCallback(
     (m: Range) => {
@@ -125,7 +138,8 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
     previewEnd.current = null;
     wantPlay.current = true;
     player.current?.toggle();
-  }, []);
+    hintTouch();
+  }, [hintTouch]);
 
   // La timeline suit la tête de lecture pendant la lecture
   useEffect(() => {
@@ -149,6 +163,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
 
   // ---- Export ----
   const openExport = useCallback((p: PendingExport) => {
+    setPeaksOpen(false);
     player.current?.pause();
     setPending(p);
   }, []);
@@ -254,6 +269,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
         <div className="empty">
           <Loader2 size={22} className="spin" />
           Chargement de la vidéo…
+          {compact && <button className="btn ghost" onClick={() => history.back()}>Retour</button>}
         </div>
       </div>
     );
@@ -269,6 +285,47 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
       return n;
     });
   const peakItem = (i: number): ExportItem => ({ start: moments[i].start, end: moments[i].end, name: `Pic ${i + 1}` });
+
+  const isActive = (m: Range) => Math.abs(sel.start - m.start) < 0.05 && Math.abs(sel.end - m.end) < 0.05;
+  const now = () => player.current?.getTime() || current;
+  // Réglage fin d'une borne : la vidéo montre l'image correspondante
+  const trimIn = (t: number) => {
+    const v = clamp(t, 0, sel.end - 0.2);
+    setSel({ ...sel, start: v });
+    seek(v);
+  };
+  const trimOut = (t: number) => {
+    const v = clamp(t, sel.start + 0.2, duration);
+    setSel({ ...sel, end: v });
+    seek(v);
+  };
+  const timeline = (
+          <Timeline
+            duration={duration}
+            heatmap={video.heatmap}
+            moments={moments}
+            chapters={video.chapters}
+            current={current}
+            sel={sel}
+            view={view}
+            onSelChange={setSel}
+            onSeek={(t) => seek(t)}
+            onViewChange={setView}
+            onPickMoment={pickMoment}
+            compact={compact}
+            onPlaySelection={() => playRange(sel)}
+          />
+  );
+  const formatToggle = (
+            <div className="segmented" title="Format de l'export">
+              <button className={aspect === "original" ? "active" : ""} onClick={() => setAspect("original")} title="Format d'origine (16:9)">
+                <RectangleHorizontal size={14} /> 16:9
+              </button>
+              <button className={aspect === "9:16" ? "active" : ""} onClick={() => setAspect("9:16")} title="Vertical : glisse le cadre sur la vidéo">
+                <RectangleVertical size={14} /> 9:16
+              </button>
+            </div>
+  );
 
   return (
     <div className="page">
@@ -323,7 +380,8 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
                 </div>
               )}
             </div>
-            {local && !embedError && <span className="stage-note">Aperçu 360p · export en pleine qualité</span>}
+            {compact && <span className="stage-time">{fmtTime(current, true)} / {fmtTime(duration)}</span>}
+            {local && !embedError && <span className="stage-note">{compact ? "Aperçu 360p" : "Aperçu 360p · export en pleine qualité"}</span>}
             {embedError && (
               <div className="stage-msg">
                 <VideoOff size={24} />
@@ -333,8 +391,58 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
             )}
           </div>
 
+          {/* ---- Commandes : version téléphone ---- */}
+          {compact && (
+            <>
+              <div className="m-transport">
+                <button className="m-set" onClick={() => setIn(now())}>Début ici</button>
+                <button className="icon-btn" aria-label="Reculer d'une seconde" onClick={() => seek(now() - 1)}>−1 s</button>
+                <button className="m-play" aria-label={playing ? "Pause" : "Lecture"} onClick={togglePlay}>
+                  {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
+                </button>
+                <button className="icon-btn" aria-label="Avancer d'une seconde" onClick={() => seek(now() + 1)}>+1 s</button>
+                <button className="m-set" onClick={() => setOut(now())}>Fin ici</button>
+              </div>
+              {timeline}
+              <div className="m-trim">
+                <TrimField label="Début" value={sel.start} onChange={trimIn} />
+                <TrimField label="Fin" value={sel.end} onChange={trimOut} />
+              </div>
+              {moments.length > 0 ? (
+                <div className="m-peaks">
+                  <button className="m-peaks-all" onClick={() => setPeaksOpen(true)}>
+                    <Flame size={14} /> Pics
+                    <span className="badge">{checked.size ? `${checked.size}/${moments.length}` : moments.length}</span>
+                  </button>
+                  <div className="m-peaks-strip">
+                    {moments.map((m, i) => (
+                      <button
+                        key={i}
+                        className={`m-peak ${isActive(m) ? "active" : ""}`}
+                        onClick={() => {
+                          pickMoment(m);
+                          if (started || local) playRange(m);
+                        }}
+                      >
+                        <b>{i + 1}</b> {fmtTime(m.start)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="hint">Pas de pics de revisionnage pour cette vidéo.</div>
+              )}
+              <div className="m-bar">
+                {formatToggle}
+                <button className="btn primary" disabled={len <= 0} onClick={() => openExport(cutExport())}>
+                  <Scissors size={15} /> Exporter le cut
+                </button>
+              </div>
+            </>
+          )}
+
           {/* ---- Transport ---- */}
-          <div className="transport">
+          {!compact && <div className="transport">
             <button className="icon-btn lg" title="Lecture / pause (Espace)" onClick={togglePlay}>
               {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
             </button>
@@ -354,21 +462,14 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
               <Repeat size={12} /> {len < 60 ? `${len.toFixed(1)} s` : fmtTime(len)}
             </button>
             <div className="transport-end">
-            <div className="segmented" title="Format de l'export">
-              <button className={aspect === "original" ? "active" : ""} onClick={() => setAspect("original")} title="Format d'origine (16:9)">
-                <RectangleHorizontal size={14} /> 16:9
-              </button>
-              <button className={aspect === "9:16" ? "active" : ""} onClick={() => setAspect("9:16")} title="Vertical : glisse le cadre sur la vidéo">
-                <RectangleVertical size={14} /> 9:16
-              </button>
-            </div>
+            {formatToggle}
             <button className="btn primary" disabled={len <= 0} onClick={() => openExport(cutExport())} title="Exporter la sélection (E)">
               <Scissors size={14} /> Exporter le cut
             </button>
             </div>
-          </div>
+          </div>}
 
-          {touch && (
+          {touch && !compact && (
             <div className="touch-tools">
               <button className="btn" onClick={() => setIn(player.current?.getTime() || current)}>Début ici</button>
               <button className="btn" aria-label="Reculer d'une seconde" onClick={() => seek(current - 1)}>−1 s</button>
@@ -377,20 +478,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
             </div>
           )}
 
-          {/* ---- Timeline ---- */}
-          <Timeline
-            duration={duration}
-            heatmap={video.heatmap}
-            moments={moments}
-            chapters={video.chapters}
-            current={current}
-            sel={sel}
-            view={view}
-            onSelChange={setSel}
-            onSeek={(t) => seek(t)}
-            onViewChange={setView}
-            onPickMoment={pickMoment}
-          />
+          {!compact && timeline}
           <div className="shortcuts">
             <span><kbd className="kbd">Espace</kbd> lecture</span>
             <span><kbd className="kbd">I</kbd> <kbd className="kbd">O</kbd> entrée / sortie à la tête de lecture</span>
@@ -402,12 +490,18 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
         </div>
 
         {/* ---- Pics de revisionnage ---- */}
-        <aside className="panel peaks">
+        {peaksOpen && <div className="sheet-backdrop peaks-backdrop" onClick={() => setPeaksOpen(false)} />}
+        <aside className={`panel peaks ${peaksOpen ? "open" : ""}`}>
           <div className="panel-head">
             <span className="row">
               <Flame size={14} className="err" /> Pics de revisionnage
               {moments.length > 0 && <span className="badge">{moments.length}</span>}
             </span>
+            {compact && (
+              <button className="icon-btn" aria-label="Fermer" onClick={() => setPeaksOpen(false)}>
+                <X size={18} />
+              </button>
+            )}
           </div>
           {!moments.length ? (
             <div className="panel-body hint">YouTube ne fournit pas de données de revisionnage pour cette vidéo (souvent : trop récente ou peu vue).</div>
@@ -423,13 +517,16 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
               </button>
               <div className="peak-list">
                 {moments.map((m, i) => {
-                  const active = Math.abs(sel.start - m.start) < 0.05 && Math.abs(sel.end - m.end) < 0.05;
+                  const active = isActive(m);
                   const on = checked.has(i);
                   return (
                     <div
                       key={i}
                       className={`peak ${active ? "active" : ""} ${on ? "checked" : ""}`}
-                      onClick={() => pickMoment(m)}
+                      onClick={() => {
+                        pickMoment(m);
+                        setPeaksOpen(false);
+                      }}
                       title="Clic : charger ce pic dans la timeline"
                     >
                       <button
@@ -544,5 +641,19 @@ function CropFrame({ cropX, onChange }: { cropX: number; onChange: (x: number) =
       onPointerUp={() => (drag.current = null)}
       onClick={(e) => moved.current && e.stopPropagation()}
     />
+  );
+}
+
+/** Borne réglable au dixième de seconde (téléphone) */
+function TrimField({ label, value, onChange }: { label: string; value: number; onChange: (t: number) => void }) {
+  return (
+    <div className="m-field">
+      <button aria-label={`${label} : reculer de 0,1 s`} onClick={() => onChange(value - 0.1)}>−</button>
+      <label>
+        <span>{label}</span>
+        <TimeInput value={value} onChange={onChange} />
+      </label>
+      <button aria-label={`${label} : avancer de 0,1 s`} onClick={() => onChange(value + 0.1)}>+</button>
+    </div>
   );
 }
