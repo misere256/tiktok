@@ -118,10 +118,12 @@ def tools_test() -> None:
         r = subprocess.run([str(p), "--version" if t == "deno" else "-version"], capture_output=True, text=True, timeout=120)
         assert r.returncode == 0, f"{t} ne démarre pas : {r.stderr[:400]}"
         print(f"✓ {r.stdout.splitlines()[0][:70]}")
+    # Mêmes certificats que dans l'app (voir configure_environment)
+    tool_env = {**os.environ, "SSL_CERT_FILE": str(next(root.rglob("certifi/cacert.pem")))}
     out = tmp / "essai.mp4"
     r = subprocess.run([str(tools["ffmpeg"]), "-v", "error", "-y", "-loop", "1", "-t", "1", "-i", "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
                         "-f", "lavfi", "-t", "1", "-i", "sine", "-vf", "scale=1080:1920:flags=lanczos,format=yuv420p",
-                        "-c:v", "libx264", "-c:a", "aac", str(out)], capture_output=True, text=True, timeout=120)
+                        "-c:v", "libx264", "-c:a", "aac", str(out)], capture_output=True, text=True, timeout=120, env=tool_env)
     assert r.returncode == 0 and out.stat().st_size > 1000, f"ffmpeg ne sait pas découper : {r.stderr[:600]}"
     print("✓ ffmpeg : lecture HTTPS et encodage H.264/AAC")
 
