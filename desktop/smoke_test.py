@@ -132,7 +132,7 @@ def studio_test() -> None:
     scene = api("POST", "/api/scenes", {"name": "Essai", "template": templates[0]["id"]})
     assert scene["warnings"] == []
 
-    ffmpeg = next(p for p in root.rglob("ffmpeg*") if p.is_file())
+    ffmpeg = next(p for p in root.rglob("ffmpeg*") if p.is_file() and p.name in ("ffmpeg", "ffmpeg.exe"))
     sample = tmp / "plan.mp4"
     subprocess.run([str(ffmpeg), "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=360x640:r=30:d=1", "-f", "lavfi", "-i", "sine=d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(sample)], check=True, timeout=60)
     asset = json.loads(raw("PUT", "/api/assets?name=plan.mp4", sample.read_bytes()))
