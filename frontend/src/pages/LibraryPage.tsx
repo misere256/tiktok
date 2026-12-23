@@ -152,7 +152,7 @@ export default function LibraryPage({ filter }: { filter: Filter }) {
                 {c.label && <>{c.label} · </>}
                 <span className="mono">{fmtTime(c.start)} → {fmtTime(c.end)}</span>
               </div>
-              {c.error && <div className="clip-error clamp-2" title={c.error}>{c.error}</div>}
+              {c.error && <div className="clip-error">{c.error}</div>}
               <ProjectSelect className="clip-project" value={c.project_id} onChange={(pid) => assign(c, pid)} emptyLabel="Sans projet" />
               <div className="clip-actions">
                 <span className="grow" />

@@ -277,6 +277,25 @@ def log_environment() -> None:
     log.info("Système : %s · Python %s · pywebview %s", osname, platform.python_version(), pv)
 
 
+def log_tools_in_background() -> None:
+    """Note dans le journal si les outils embarqués démarrent sur ce système."""
+    def run():
+        import subprocess
+
+        log = logging.getLogger("clipdeck.tools")
+        for tool, arg in (("ffmpeg", "-version"), ("ffprobe", "-version"), ("deno", "--version")):
+            try:
+                p = subprocess.run([tool, arg], capture_output=True, text=True, errors="replace", timeout=120)
+                if p.returncode == 0:
+                    log.info("%s OK : %s", tool, p.stdout.splitlines()[0][:80])
+                else:
+                    log.error("%s ne démarre pas (code %s) : %s", tool, p.returncode, p.stderr.strip()[:600])
+            except Exception as exc:
+                log.error("%s ne démarre pas : %s", tool, exc)
+
+    threading.Thread(target=run, name="tools-check", daemon=True).start()
+
+
 ROOT_CHILDREN_JS = "document.getElementById('root') ? document.getElementById('root').children.length : -1"
 
 
@@ -332,6 +351,7 @@ def main() -> int:
         server = start_server(port)
         url = f"http://127.0.0.1:{port}/"
         update_ytdlp_in_background(data_dir)
+        log_tools_in_background()
         import yt_dlp.version
 
         log.info("Clipdeck prêt sur %s (yt-dlp %s, données %s)", url, yt_dlp.version.__version__, data_dir)

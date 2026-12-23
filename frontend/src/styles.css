@@ -139,6 +139,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .job { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 8px; display: flex; flex-direction: column; gap: 5px; }
 .job-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .job-msg { font-size: 11px; color: var(--text-3); }
+.job-msg.err { color: var(--err); overflow-wrap: anywhere; }
 .progress { height: 3px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
 .progress > div { height: 100%; background: var(--accent); transition: width .3s; }
 
@@ -264,7 +265,7 @@ input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent);
 .clip-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-3); font-size: 12px; background: var(--surface-2); }
 .clip-actions { display: flex; align-items: center; gap: 2px; margin: 2px -4px -4px 0; }
 .clip-project { height: 28px; font-size: 12px; margin-top: 6px; }
-.clip-error { font-size: 11px; color: var(--err); }
+.clip-error { font-size: 12px; color: var(--err); overflow-wrap: anywhere; }
 
 /* ============ Projects ============ */
 .table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }

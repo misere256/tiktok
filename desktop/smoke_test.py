@@ -84,6 +84,48 @@ def remote_test() -> None:
         api("POST", "/api/remote/reset")
 
 
+def export_test() -> None:
+    """Vraie extraction de bout en bout : YouTube → découpe → fichier vidéo lisible, dans les deux formats"""
+    def run_job(aspect: str) -> dict:
+        clip = api("POST", "/api/clips", {"provider": "youtube", "source_id": "jNQXAC9IVRw", "source_url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "source_title": "Test", "start": 3, "end": 7, "aspect": aspect})
+        for _ in range(180):
+            clip = next(c for c in api("GET", "/api/clips") if c["id"] == clip["id"])
+            if clip["status"] in ("ready", "error"):
+                break
+            time.sleep(1)
+        return clip
+
+    for aspect in ("original", "9:16"):
+        clip = run_job(aspect)
+        if clip["status"] == "ready":
+            ctype, body = fetch(clip["file_url"])
+            assert ctype == "video/mp4" and body[4:8] == b"ftyp" and len(body) > 50_000, f"vidéo invalide ({ctype}, {len(body)} o)"
+            print(f"✓ extraction {aspect} : {len(body) // 1024} Ko")
+        elif re.search(r"not a bot|Sign in|HTTP Error (403|429)", clip["error"] or ""):
+            # YouTube bloque souvent les serveurs de GitHub : ce n'est pas un défaut de l'app
+            print(f"::warning::Extraction non vérifiée, YouTube refuse cette machine : {clip['error'][:200]}")
+            return
+        else:
+            raise SystemExit(f"L'extraction ne marche pas ({clip['status']}) : {clip['error']}")
+
+
+def tools_test() -> None:
+    """Les outils embarqués démarrent, lisent du HTTPS et savent produire du H.264/AAC"""
+    root = exe.parent.parent if sys.platform == "darwin" else exe.parent
+    ext = ".exe" if sys.platform == "win32" else ""
+    tools = {t: next(p for p in root.rglob(t + ext) if p.is_file()) for t in ("ffmpeg", "ffprobe", "deno")}
+    for t, p in tools.items():
+        r = subprocess.run([str(p), "--version" if t == "deno" else "-version"], capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, f"{t} ne démarre pas : {r.stderr[:400]}"
+        print(f"✓ {r.stdout.splitlines()[0][:70]}")
+    out = tmp / "essai.mp4"
+    r = subprocess.run([str(tools["ffmpeg"]), "-v", "error", "-y", "-loop", "1", "-t", "1", "-i", "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
+                        "-f", "lavfi", "-t", "1", "-i", "sine", "-vf", "scale=1080:1920:flags=lanczos,format=yuv420p",
+                        "-c:v", "libx264", "-c:a", "aac", str(out)], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0 and out.stat().st_size > 1000, f"ffmpeg ne sait pas découper : {r.stderr[:600]}"
+    print("✓ ffmpeg : lecture HTTPS et encodage H.264/AAC")
+
+
 def server_test() -> None:
     proc = subprocess.Popen([str(exe), "--headless", "--port", str(PORT)], env=env)
     try:
@@ -111,6 +153,8 @@ def server_test() -> None:
         assert info["desktop"] is True, info
         print("système :", info)
         print("✓ serveur : API, interface et fichiers OK")
+        tools_test()
+        export_test()
         remote_test()
     finally:
         proc.terminate()

@@ -84,6 +84,7 @@ def export_clip(ctx: JobContext) -> dict:
     _update(clip_id, status="processing", error=None)
 
     try:
+        ffmpeg.ensure_runs()
         provider = get_provider(snap.provider)
         ws_dir = MEDIA_DIR / "clips"
         ws_dir.mkdir(parents=True, exist_ok=True)

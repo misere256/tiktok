@@ -65,7 +65,7 @@ export default function JobsPanel({ onRunning }: { onRunning?: (n: number) => vo
               <div style={{ width: `${Math.round(j.progress * 100)}%` }} />
             </div>
           )}
-          {j.message && j.status !== "queued" && <div className="job-msg ellipsis">{j.message}</div>}
+          {j.message && j.status !== "queued" && <div className={`job-msg ${j.status === "error" ? "err" : "ellipsis"}`}>{j.message}</div>}
         </div>
       ))}
     </div>

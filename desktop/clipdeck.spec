@@ -7,6 +7,11 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 HERE = Path(SPECPATH)
+sys.path.insert(0, str(HERE))
+import platform
+
+from macho import MIN_MACOS
+
 ROOT = HERE.parent
 BUILD = HERE / "build"
 VERSION = (HERE / "VERSION").read_text().strip()
@@ -69,7 +74,7 @@ if IS_MAC:
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
             "NSHighResolutionCapable": True,
-            "LSMinimumSystemVersion": "10.15",
+            "LSMinimumSystemVersion": MIN_MACOS.get(platform.machine(), "10.15"),
             "NSRequiresAquaSystemAppearance": False,
             "LSApplicationCategoryType": "public.app-category.video",
             "NSLocalNetworkUsageDescription": "Clipdeck envoie tes extraits vers ton téléphone et peut être contrôlé depuis celui-ci sur le même Wi-Fi.",

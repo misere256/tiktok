@@ -14,7 +14,7 @@ Clipdeck est une vraie application : tout est embarqué (moteur, ffmpeg, yt-dlp�
 |---|---|---|
 | **Windows 10 / 11** | `Clipdeck-<version>-Windows-Setup.exe` | Double-clic → suivant. Aucun droit administrateur. Raccourci dans le menu Démarrer. |
 | Windows (sans installation) | `Clipdeck-<version>-Windows-portable.zip` | Dézipper n'importe où, lancer `Clipdeck.exe`. |
-| **Mac Apple Silicon** (M1, M2…) | `Clipdeck-<version>-macOS-AppleSilicon.dmg` | Ouvrir le .dmg, glisser Clipdeck dans Applications. |
+| **Mac Apple Silicon** (M1, M2…) | `Clipdeck-<version>-macOS-AppleSilicon.dmg` | Ouvrir le .dmg, glisser Clipdeck dans Applications. macOS 12 Monterey minimum. |
 | **Mac Intel** (Mac plus anciens) | `Clipdeck-<version>-macOS-Intel.dmg` | Idem. macOS 10.15 Catalina minimum. |
 
 **Premier lancement sur Mac** : l'app n'est pas signée par un compte développeur Apple (payant), macOS la bloque

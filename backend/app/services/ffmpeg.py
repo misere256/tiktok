@@ -8,6 +8,17 @@ class FFmpegError(RuntimeError):
     pass
 
 
+def ensure_runs() -> None:
+    """Message clair si ffmpeg est absent ou refuse de démarrer (système trop ancien pour ce binaire…)."""
+    try:
+        proc = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, errors="replace", timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise FFmpegError(f"L'outil de découpe vidéo (ffmpeg) ne démarre pas sur cet ordinateur : {exc}") from exc
+    if proc.returncode != 0:
+        detail = " ".join(proc.stderr.split())[:300]
+        raise FFmpegError(f"L'outil de découpe vidéo (ffmpeg) ne démarre pas sur cet ordinateur (code {proc.returncode}). {detail}")
+
+
 def _run(args: list[str]) -> None:
     proc = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], capture_output=True, text=True)
     if proc.returncode != 0:
