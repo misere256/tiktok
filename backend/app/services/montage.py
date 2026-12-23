@@ -252,7 +252,8 @@ def segment_args(row: dict, frames: int, first: bool, fps: int, size: tuple[int,
         sw, sh = w // 8 * 2, h // 8 * 2  # le flou se calcule en petit : 16 fois moins de travail, même résultat
         v += (f"split[a][b];[a]scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},gblur=sigma={sw / 22:.1f},eq=brightness=-0.12,scale={w}:{h}[fond];"
               f"[b]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags={flags}[net];[fond][net]overlay=(W-w)/2:(H-h)/2")
-    v += ",setsar=1,tpad=stop_mode=clone:stop=-1"
+    # Nombre d'images fixé dans le filtre : une image prolongée sans fin peut figer d'anciens ffmpeg (6.1, Mac Intel)
+    v += f",setsar=1,tpad=stop_mode=clone:stop={frames},trim=end_frame={frames}"
     if first and seg["effect"] != "none":
         v += ",fade=t=in:st=0:d=0.35" if seg["effect"] == "fade" else ",fade=t=in:st=0:d=0.18:color=white"
     v += ",format=yuv420p[v]"

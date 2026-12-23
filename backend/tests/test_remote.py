@@ -51,7 +51,8 @@ class RemoteTest(unittest.TestCase):
     def setUpClass(cls):
         init_db()
         cls.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PC, log_config=None))
-        threading.Thread(target=cls.server.run, daemon=True).start()
+        cls.thread = threading.Thread(target=cls.server.run, daemon=True)
+        cls.thread.start()
         while not cls.server.started:
             time.sleep(0.05)
         clips = Path(os.environ["MEDIA_DIR"]) / "clips"
@@ -62,6 +63,7 @@ class RemoteTest(unittest.TestCase):
     def tearDownClass(cls):
         remote.set_mode("off")
         cls.server.should_exit = True
+        cls.thread.join(30)  # sinon son arrêt tardif couperait la file de tâches des tests suivants
 
     def setUp(self):
         remote.set_mode("lan")

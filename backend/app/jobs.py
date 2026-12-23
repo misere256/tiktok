@@ -86,6 +86,7 @@ class JobRunner:
         self._lock = threading.Lock()
 
     def start(self) -> None:
+        self._closing = False
         self._pools = {name: ThreadPoolExecutor(max_workers=n, thread_name_prefix=f"job-{name}") for name, n in LANES.items()}
         # Reprend les tâches interrompues par un redémarrage
         with Session(engine) as s:

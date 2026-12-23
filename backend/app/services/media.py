@@ -31,7 +31,7 @@ def stamp(path: Path) -> list:
 
 
 def run_ffmpeg(args: list[str], cancel: threading.Event | None = None, on_time=None, cwd: str | None = None) -> None:
-    """ffmpeg en priorité basse, avec avancement (secondes traitées) et arrêt possible."""
+    """ffmpeg avec avancement (secondes traitées) et arrêt possible."""
 
     def line(text: str) -> None:
         if on_time and text.startswith("out_time_us=") and text[12:].isdigit():
