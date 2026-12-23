@@ -78,10 +78,13 @@ export interface Clip {
   created_at: string;
 }
 
+/** Ce qu'il faut pour enregistrer une vidéo sur le téléphone (extrait ou montage) */
+export type Saveable = Pick<Clip, "id" | "status" | "file_url" | "label" | "source_title" | "start">;
+
 export interface Job {
   id: number;
   kind: string;
-  status: "queued" | "running" | "done" | "error";
+  status: "queued" | "running" | "done" | "error" | "cancelled";
   progress: number;
   message: string;
   payload: Record<string, unknown>;

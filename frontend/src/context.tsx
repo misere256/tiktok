@@ -5,7 +5,7 @@ import { JOBS_CHANGED } from "./components/JobsPanel";
 import SaveDialog from "./components/SaveDialog";
 import Toasts, { type Toast } from "./components/Toasts";
 import { canSaveToPhotos, startDownload } from "./save";
-import type { Clip, Project } from "./types";
+import type { Project, Saveable } from "./types";
 
 interface AppState {
   projects: Project[];
@@ -18,7 +18,7 @@ interface AppState {
   notify: (text: string, kind?: Toast["kind"]) => void;
   confirm: (title: string, message?: string, danger?: boolean, confirmLabel?: string) => Promise<boolean>;
   /** Enregistre des extraits sur l'appareil qui affiche la page (téléphone) */
-  saveClips: (clips: Clip[]) => void;
+  saveClips: (clips: Saveable[]) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -29,7 +29,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activeProjectId, setActive] = useState<number | null>(() => Number(localStorage.getItem(ACTIVE_KEY)) || null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [dialog, setDialog] = useState<DialogRequest | null>(null);
-  const [saving, setSaving] = useState<Clip[] | null>(null);
+  const [saving, setSaving] = useState<Saveable[] | null>(null);
   const toastId = useRef(0);
 
   const reloadProjects = useCallback(async () => {
@@ -112,7 +112,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const saveClips = useCallback((clips: Clip[]) => {
+  const saveClips = useCallback((clips: Saveable[]) => {
     const list = clips.filter((c) => c.status === "ready" && c.file_url);
     if (!list.length) return;
     // Un seul fichier hors iPhone : téléchargement immédiat, sans étape de plus

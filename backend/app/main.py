@@ -6,12 +6,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .api import batch, clips, jobs as jobs_api, projects, remote, share, system, videos
-from .config import FRONTEND_DIST, MEDIA_DIR
+from .api import assets, batch, clips, jobs as jobs_api, montages, projects, remote, scenes, share, studio, styles, system, texts, uploads, videos
+from .config import FRONTEND_DIST, MEDIA_DIR, SERVER_PORT
 from .db import init_db
 from .jobs import runner
 from .services import remote as remote_service, share as share_service
-from .services import batch as _batch_handlers, clips as _clip_handlers  # noqa: F401  (enregistre les handlers)
+from .services import ai_api, connect, examples, montage, renders  # noqa: F401  (enregistre les handlers)
+from .services import batch as _batch_handlers, clips as _clip_handlers  # noqa: F401
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -20,6 +21,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def lifespan(app_: FastAPI):
     init_db()
     share_service.cleanup_tmp()
+    uploads.cleanup()
+    renders.startup()
+    montage.clean_cache()
+    if SERVER_PORT:
+        connect.publish(f"http://127.0.0.1:{SERVER_PORT}")
     runner.start()
     remote_service.startup(app_)
     yield
@@ -29,7 +35,7 @@ async def lifespan(app_: FastAPI):
 
 app = FastAPI(title="Clipdeck", version="0.1.0", lifespan=lifespan)
 
-for module in (projects, videos, clips, batch, share, remote, system, jobs_api):
+for module in (projects, videos, clips, batch, styles, texts, assets, scenes, montages, studio, share, remote, system, jobs_api):
     app.include_router(module.router, prefix="/api")
 
 

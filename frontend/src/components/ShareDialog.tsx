@@ -11,6 +11,7 @@ const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
 export interface ShareTarget {
   clipIds?: number[];
   projectId?: number;
+  montageId?: number;
 }
 
 function fmtSize(n: number) {
@@ -63,7 +64,7 @@ export default function ShareDialog({ target, onClose }: { target: ShareTarget; 
     setFiles(null);
     setDownloads(0);
     api.share
-      .create({ clip_ids: target.clipIds, project_id: target.projectId, host })
+      .create({ clip_ids: target.clipIds, project_id: target.projectId, montage_id: target.montageId, host })
       .then((s) => {
         if (cancelled) {
           api.share.revoke(s.token).catch(() => {});

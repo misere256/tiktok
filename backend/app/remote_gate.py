@@ -15,8 +15,8 @@ from .services import remote
 SESSION_DAYS = 400
 MAX_LOGIN_BODY = 1024
 
-# API ouverte au téléphone. Absents volontairement : gestion des accès, partage, dossiers du PC, /docs
-_API = re.compile(r"^/api/(projects|videos|clips|batch|jobs)(/|$)|^/api/(health|client-log)$")
+# API ouverte au téléphone. Absents volontairement : gestion des accès, partage, dossiers du PC, réglages du studio et Claude, /docs
+_API = re.compile(r"^/api/(projects|videos|clips|batch|jobs|styles|texts|assets|scenes|renders|montages)(/|$)|^/api/(health|client-log)$")
 # Fichiers sans secret nécessaires avant connexion (icône et nom sur l'écran d'accueil)
 _PUBLIC = {"/favicon.svg", "/manifest.webmanifest", "/icon-180.png", "/icon-192.png", "/icon-512.png"}
 

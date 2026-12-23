@@ -1,0 +1,13 @@
+{
+  "times": [0, 0.4, 1, 1.75, 2.9, 4],
+  "objects": [
+    {"type": "cube", "position": [1, 2, 3], "rotation": [10, 20, 30], "scale": 2, "spin": [0, 45, -90], "bob": {"axis": "z", "amplitude": 0.5, "period": 1.5, "phase": 0.25}},
+    {"type": "cube", "keys": [{"t": 0, "position": [0, 0, 5], "scale": 0.5}, {"t": 1, "position": [0, 0, 0], "ease": "back"}, {"t": 2, "scale": [1, 2, 3], "ease": "out"}, {"t": 3, "position": [4, 0, 0], "ease": "hold"}]},
+    {"type": "cube", "keys": [{"t": 0.5, "rotation": [0, 0, 0]}, {"t": 2.5, "rotation": [0, 0, 180], "ease": "in"}], "repeat": {"mode": "line", "count": 3, "offset": [1, 0, 0.5], "rotation": [0, 10, 0], "scale": 0.8, "delay": 0.3}},
+    {"type": "cube", "position": [0, 0, 1], "spin": [0, 0, 60], "repeat": {"mode": "circle", "count": 5, "radius": 2, "rotation": [5, 0, 0], "delay": 0.1}}
+  ],
+  "cameras": [
+    {"position": [0, -10, 2], "orbit": 30, "shake": 0.5},
+    {"keys": [{"t": 0, "position": [0, -12, 1], "fov": 30}, {"t": 2, "position": [2, -8, 1], "target": [0, 0, 1], "fov": 50, "ease": "smooth"}, {"t": 4, "target": [1, 0, 1], "ease": "linear"}]}
+  ]
+}

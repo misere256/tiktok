@@ -1,4 +1,4 @@
-import type { Clip } from "./types";
+import type { Saveable } from "./types";
 
 /** Enregistrement des extraits sur le téléphone qui affiche l'app */
 
@@ -10,10 +10,10 @@ export function canSaveToPhotos(): boolean {
   return navigator.canShare({ files: [new File(["x"], "x.mp4", { type: "video/mp4" })] });
 }
 
-export const clipFileName = (c: Clip) => decodeURIComponent(c.file_url?.split("/").pop() ?? `extrait-${c.id}.mp4`);
-export const downloadUrl = (c: Clip) => `${c.file_url}?dl=1`;
+export const clipFileName = (c: Saveable) => decodeURIComponent(c.file_url?.split("?")[0].split("/").pop() ?? `extrait-${c.id}.mp4`);
+export const downloadUrl = (c: Saveable) => `${c.file_url}${c.file_url?.includes("?") ? "&" : "?"}dl=1`;
 
-export function startDownload(c: Clip): void {
+export function startDownload(c: Saveable): void {
   const a = document.createElement("a");
   a.href = downloadUrl(c);
   a.download = clipFileName(c);

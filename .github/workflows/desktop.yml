@@ -51,10 +51,19 @@ jobs:
       - name: Build
         run: python desktop/build.py
 
-      - name: Tests de sécurité de l'accès téléphone
+      # Même calcul des scènes 3D dans l'aperçu (navigateur) et dans Blender
+      - name: Test de l'aperçu 3D
+        shell: bash
+        working-directory: frontend
+        run: npm test
+
+      # Avec le ffmpeg et le Deno embarqués dans l'app, pas ceux de la machine
+      - name: Tests du serveur (accès téléphone, studio)
         shell: bash
         working-directory: backend
-        run: python -m unittest discover -s tests
+        run: |
+          export PATH="$(cd ../desktop/build/bin && pwd):$PATH"
+          python -m unittest discover -s tests -t .
 
       - name: Test du serveur (API, interface et ses fichiers)
         shell: bash

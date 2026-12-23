@@ -73,7 +73,11 @@ def remove_files(clip: Clip | SimpleNamespace) -> None:
             (MEDIA_DIR / rel).unlink(missing_ok=True)
 
 
-@handler(EXPORT_KIND)
+def _on_stop(payload: dict, _status: str) -> None:
+    _update(int(payload["clip_id"]), status="error", error="Arrêté")
+
+
+@handler(EXPORT_KIND, on_stop=_on_stop)
 def export_clip(ctx: JobContext) -> dict:
     clip_id = int(ctx.payload["clip_id"])
     with Session(engine) as s:

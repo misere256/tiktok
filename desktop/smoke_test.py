@@ -109,6 +109,48 @@ def export_test() -> None:
             raise SystemExit(f"L'extraction ne marche pas ({clip['status']}) : {clip['error']}")
 
 
+def studio_test() -> None:
+    """Studio : fichiers embarqués (polices, skills, extension, scripts Blender) et vrai montage sous-titré. Aucun rendu 3D."""
+    def raw(method: str, path: str, data: bytes = b"") -> bytes:
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method=method, data=data, headers={"Content-Type": "application/octet-stream"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read()
+
+    root = exe.parent.parent if sys.platform == "darwin" else exe.parent
+    for name in ("blender_runner.py", "scene_eval.py", "mcp_server.js"):
+        assert next(root.rglob(name), None), f"{name} manque dans l'app"
+    assert len(fetch("/api/scenes/fonts/Anton")[1]) > 10_000, "police absente"
+    status = api("GET", "/api/ai/status")
+    assert len(status["skills"]) == 4 and status["tools"] > 10 and not status["has_key"]
+    assert "ok" in api("GET", "/api/studio/blender")
+    conn = json.loads((tmp / "data" / "connection.json").read_text(encoding="utf-8"))
+    assert conn["url"] == f"http://127.0.0.1:{PORT}", f"l'extension Claude viserait {conn['url']}"
+    req = urllib.request.Request(conn["url"] + "/api/ai/tools", headers={"X-Clipdeck-Token": conn["token"]})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        assert len(json.loads(r.read())["tools"]) == status["tools"]
+    templates = api("GET", "/api/scenes/templates")
+    scene = api("POST", "/api/scenes", {"name": "Essai", "template": templates[0]["id"]})
+    assert scene["warnings"] == []
+
+    ffmpeg = next(p for p in root.rglob("ffmpeg*") if p.is_file())
+    sample = tmp / "plan.mp4"
+    subprocess.run([str(ffmpeg), "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=360x640:r=30:d=1", "-f", "lavfi", "-i", "sine=d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(sample)], check=True, timeout=60)
+    asset = json.loads(raw("PUT", "/api/assets?name=plan.mp4", sample.read_bytes()))
+    m = api("POST", "/api/montages", {"title": "Essai"})
+    seg = {"source": "asset", "id": asset["id"], "duration": 2, "fit": "blur", "effect": "flash"}
+    api("PATCH", f"/api/montages/{m['id']}", {"spec": {"segments": [seg], "voice": {"asset_id": asset["id"]}, "music": {"asset_id": asset["id"]},
+                                                       "captions": {"cues": [{"start": 0, "end": 2, "text": "Été *2026*"}]}}})
+    api("POST", f"/api/montages/{m['id']}/render?quality=draft")
+    for _ in range(120):
+        m = api("GET", f"/api/montages/{m['id']}")
+        if m["status"] in ("ready", "error"):
+            break
+        time.sleep(1)
+    assert m["status"] == "ready", f"montage impossible : {m['error']}"
+    assert len(fetch(m["file_url"])[1]) > 5_000
+    print("✓ studio : fichiers embarqués, outils Claude, montage avec sous-titres")
+
+
 def tools_test() -> None:
     """Les outils embarqués démarrent, lisent du HTTPS et savent produire du H.264/AAC"""
     root = exe.parent.parent if sys.platform == "darwin" else exe.parent
@@ -156,6 +198,7 @@ def server_test() -> None:
         print("système :", info)
         print("✓ serveur : API, interface et fichiers OK")
         tools_test()
+        studio_test()
         export_test()
         remote_test()
     finally:

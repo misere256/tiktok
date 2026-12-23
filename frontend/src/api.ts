@@ -1,6 +1,6 @@
 import type { Aspect, Clip, ClipRequest, Job, Project, RemoteMode, RemotePairing, RemoteStatus, SearchPage, ShareConfig, ShareInfo, SystemInfo, VideoDetails } from "./types";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
@@ -68,7 +68,7 @@ export const api = {
   },
   share: {
     config: () => request<ShareConfig>("/share/config"),
-    create: (body: { clip_ids?: number[]; project_id?: number; host?: string }) =>
+    create: (body: { clip_ids?: number[]; project_id?: number; montage_id?: number; host?: string }) =>
       request<ShareInfo>("/share", { method: "POST", body: json(body) }),
     status: (token: string) => request<{ expires_at: number; downloads: number }>(`/share/${token}`),
     revoke: (token: string) => request<{ ok: boolean }>(`/share/${token}`, { method: "DELETE" }),
@@ -83,6 +83,7 @@ export const api = {
   system: {
     info: () => request<SystemInfo>("/system"),
     reveal: (clipId?: number) => request<{ ok: boolean }>("/system/reveal", { method: "POST", body: json({ clip_id: clipId ?? null }) }),
+    revealMontage: (id: number) => request<{ ok: boolean }>("/system/reveal", { method: "POST", body: json({ montage_id: id }) }),
     airdrop: (body: { clip_ids?: number[]; project_id?: number }) =>
       request<{ ok: boolean; count: number }>("/system/airdrop", { method: "POST", body: json(body) }),
   },

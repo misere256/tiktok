@@ -5,17 +5,11 @@
 import http.client
 import json
 import os
-import tempfile
 import time
 import unittest
 from pathlib import Path
 
-_tmp = Path(tempfile.mkdtemp(prefix="clipdeck-remote-"))
-_dist = _tmp / "dist"
-_dist.mkdir()
-(_dist / "index.html").write_text('<div id="root">APP</div>')
-(_dist / "manifest.webmanifest").write_text("{}")
-os.environ.update(DATA_DIR=str(_tmp / "data"), MEDIA_DIR=str(_tmp / "media"), FRONTEND_DIST=str(_dist), REMOTE_PORT="18799")
+from tests import base  # noqa: F401  (dossier de données temporaire, avant tout import de l'app)
 
 import uvicorn  # noqa: E402
 
@@ -127,7 +121,8 @@ class RemoteTest(unittest.TestCase):
         cookie, _ = pair()
         for method, path in (("GET", "/api/remote"), ("PUT", "/api/remote"), ("POST", "/api/remote/pair"), ("POST", "/api/system/reveal"),
                              ("POST", "/api/system/airdrop"), ("GET", "/api/share/config"), ("POST", "/api/share"), ("GET", "/docs"),
-                             ("GET", "/openapi.json"), ("GET", "/api/clips/../remote"), ("GET", "/api/%72emote"), ("GET", "/api")):
+                             ("GET", "/openapi.json"), ("GET", "/api/ai/status"), ("PUT", "/api/ai/config"), ("POST", "/api/ai/runs"), ("POST", "/api/ai/extension"),
+                             ("GET", "/api/ai/tools"), ("PUT", "/api/studio/blender"), ("POST", "/api/studio/export"), ("GET", "/api/clips/../remote"), ("GET", "/api/%72emote"), ("GET", "/api")):
             r, data = call(method, path, cookie=cookie, body={} if method != "GET" else None)
             self.assertIn(r.status, (403, 404, 405, 422), f"{method} {path}")
             self.assertNotIn(b"devices", data)

@@ -1,7 +1,7 @@
 import { Download, Loader2, Share, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { canSaveToPhotos, clipFileName, startDownload } from "../save";
-import type { Clip } from "../types";
+import type { Saveable } from "../types";
 import { fmtTime } from "../utils";
 
 const MAX_BYTES = 400 * 1_048_576; // au-delà, la mémoire du téléphone ne suit pas
@@ -11,7 +11,7 @@ const MAX_BYTES = 400 * 1_048_576; // au-delà, la mémoire du téléphone ne su
  * partage (« Enregistrer la vidéo » → Photos), qui doit s'ouvrir juste après un toucher.
  * Ailleurs, ou si c'est trop lourd : téléchargement fichier par fichier.
  */
-export default function SaveDialog({ clips, onClose }: { clips: Clip[]; onClose: () => void }) {
+export default function SaveDialog({ clips, onClose }: { clips: Saveable[]; onClose: () => void }) {
   const [files, setFiles] = useState<File[] | null>(null);
   const [progress, setProgress] = useState(0);
   const [failed, setFailed] = useState(!canSaveToPhotos());

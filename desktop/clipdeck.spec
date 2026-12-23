@@ -20,13 +20,16 @@ IS_WIN, IS_MAC = sys.platform == "win32", sys.platform == "darwin"
 datas = [(str(BUILD / "frontend_dist"), "frontend_dist")]
 datas += collect_data_files("certifi")
 datas += collect_data_files("yt_dlp_ejs")
+# Lus comme fichiers : polices, skills, extension Claude, et les deux scripts exécutés par Blender
+datas += [(str(ROOT / "backend" / "app" / "assets"), "app/assets")]
+datas += [(str(ROOT / "backend" / "app" / "services" / f), "app/services") for f in ("blender_runner.py", "scene_eval.py")]
 binaries = [(str(p), "bin") for p in sorted((BUILD / "bin").glob("*")) if p.is_file()]
 
 hiddenimports = (
-    collect_submodules("app")
+    [m for m in collect_submodules("app") if not m.endswith("blender_runner")]  # n'existe que pour Blender
     + collect_submodules("uvicorn")
     + collect_submodules("sqlalchemy.dialects.sqlite")
-    + ["yt_dlp_ejs", "segno", "certifi"]
+    + ["yt_dlp_ejs", "segno", "certifi", "anthropic"]
 )
 
 a = Analysis(

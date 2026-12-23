@@ -1,4 +1,4 @@
-import { FolderKanban, Library, ListTodo, Scissors, Search, Smartphone } from "lucide-react";
+import { Box, Clapperboard, FileText, FolderKanban, Library, ListTodo, Scissors, Palette, Search, Smartphone, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useApp } from "../context";
@@ -12,6 +12,14 @@ const NAV = [
   { id: "search", label: "Recherche", Icon: Search, href: "#/search" },
   { id: "library", label: "Bibliothèque", Icon: Library, href: "#/library" },
   { id: "projects", label: "Projets", Icon: FolderKanban, href: "#/projects" },
+];
+
+const STUDIO_NAV = [
+  { id: "styles", label: "Styles", Icon: Palette },
+  { id: "texts", label: "Textes", Icon: FileText },
+  { id: "scenes", label: "Scènes 3D", Icon: Box },
+  { id: "montages", label: "Montages", Icon: Clapperboard },
+  { id: "claude", label: "Claude", Icon: Sparkles },
 ];
 
 /** Colonne de gauche ; sur petit écran, devient une barre en bas avec un volet « Tâches » */
@@ -47,6 +55,18 @@ export default function Sidebar({ section }: { section: string }) {
               {label}
             </a>
           ))}
+          <div className="nav-label">Studio</div>
+          {STUDIO_NAV.map(({ id, label, Icon }) => (
+            <a key={id} href={`#/${id}`} className={`nav-studio ${active === id && !sheet ? "active" : ""}`}>
+              <Icon size={16} />
+              {label}
+            </a>
+          ))}
+          {/* Petit écran : une seule entrée, les pages du studio ont leurs onglets */}
+          <a href="#/montages" className={`nav-studio-one ${STUDIO_NAV.some((s) => s.id === active) && !sheet ? "active" : ""}`} onClick={() => setSheet(false)}>
+            <Sparkles size={16} />
+            Studio
+          </a>
           <button className={`nav-more ${sheet ? "active" : ""}`} aria-expanded={sheet} onClick={() => setSheet((s) => !s)}>
             <ListTodo size={16} />
             Tâches

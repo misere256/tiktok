@@ -187,6 +187,8 @@ def free_port(preferred: int) -> int:
 def start_server(port: int):
     import uvicorn
 
+    os.environ["CLIPDECK_PORT"] = str(port)  # l'extension Claude retrouve l'app à cette adresse
+
     from app.main import app  # importé après la configuration de l'environnement
 
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None, access_log=False, lifespan="on")

@@ -7,13 +7,16 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && npm run build:tunnel",
     "build:tunnel": "esbuild tunnel/bridge.mjs --bundle --platform=node --format=esm --minify --external:undici --outfile=dist/tunnel/bridge.js",
+    "test": "esbuild tests/evaluate.test.ts --bundle --platform=node --format=esm --outfile=tests/.out/evaluate.mjs && node tests/.out/evaluate.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@types/three": "^0.188.0",
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@opentunnel/client": "^0.7.0",

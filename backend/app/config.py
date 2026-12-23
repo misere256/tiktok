@@ -37,3 +37,6 @@ REMOTE_PUBLIC_PORT = int(os.environ.get("REMOTE_PUBLIC_PORT", str(REMOTE_PORT)))
 REMOTE_STATE = DATA_DIR / "remote.json"
 TUNNEL_DIR = DATA_DIR / "tunnel"
 TUNNEL_SCRIPT = FRONTEND_DIST / "tunnel" / "bridge.js"
+
+# Port de l'app installée, donné par le lanceur : permet à l'extension Claude de la retrouver
+SERVER_PORT = int(os.environ.get("CLIPDECK_PORT", "0"))

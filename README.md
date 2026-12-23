@@ -98,6 +98,29 @@ L'adresse du PC sur le Wi-Fi est détectée automatiquement ; sinon l'app la dem
 - **Bibliothèque** filtrable (projet, format) et **projets** avec un projet actif par défaut.
 - **File de tâches** en arrière-plan avec progression en direct, reprise automatique après redémarrage.
 
+## Studio : styles, textes, 3D, montage
+
+Tout est utilisable à la main ; Claude est facultatif.
+
+- **Styles** : ajouter quelques vidéos d'exemple (lien ou fichier). Clipdeck garde leur texte, leur rythme et une planche
+  d'images, puis efface la vidéo. La fiche de style décrit la méthode (accroche, ton, structure, visuel, à éviter).
+- **Textes** : scripts, paroles, accroches et légendes, avec un contrôle d'originalité par rapport aux exemples et aux anciens textes.
+- **Scènes 3D** : modèles réglables avec aperçu en direct, texte 3D et fichiers `.glb`. Le rendu final passe par
+  [Blender](https://www.blender.org) (gratuit, 4.2 ou plus récent, à installer soi-même). Sans Blender, un rendu plus simple reste disponible.
+  Un rendu arrêté reprend où il en était.
+- **Montages** : plans, musique, voix et sous-titres animés, en 1080 x 1920.
+
+### Relier Claude
+
+Page **Claude** de l'app, deux façons :
+
+1. **Avec un abonnement** (rien de plus à payer) : installer l'extension fournie dans l'app Claude pour ordinateur, et importer les
+   quatre méthodes de travail (skills). Clipdeck doit être ouvert.
+2. **Avec une clé API** (payée à l'usage) : active les boutons « Générer », avec un plafond mensuel. La clé reste sur l'ordinateur.
+
+Claude prépare, l'utilisateur valide : il ne peut ni supprimer, ni publier, ni lancer un rendu final. Un texte trop proche d'un exemple est refusé.
+Ces réglages ne sont pas accessibles depuis le téléphone.
+
 ## Construire l'app
 
 ### Automatiquement avec GitHub (recommandé : Windows + Mac en une fois)

@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from ..config import DESKTOP, LAN_IP, MEDIA_DIR, SHARE_PUBLIC_PORT, SHARE_TTL
 from ..db import get_session
-from ..models import Clip, Project
+from ..models import Clip, Montage, Project
 from ..services import share as shares
 from ..services.clips import media_url
 from ..services.netinfo import detect_lan_ip
@@ -22,6 +22,7 @@ _HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 class ShareIn(BaseModel):
     clip_ids: list[int] = Field(default_factory=list, max_length=500)
     project_id: int | None = None
+    montage_id: int | None = None
     # Adresse du PC sur le réseau local, vue par le téléphone (IP détectée au démarrage ou saisie)
     host: str | None = None
 
@@ -56,7 +57,13 @@ def create(body: ShareIn, s: Session = Depends(get_session)):
         raise HTTPException(422, "Adresse du PC sur le réseau local inconnue")
     host = _check_host(body.host or default)
 
-    if body.project_id is not None:
+    clips: list[Clip] | list[Montage]
+    if body.montage_id is not None:
+        m = s.get(Montage, body.montage_id)
+        if not m:
+            raise HTTPException(404, "Montage introuvable")
+        clips, title = [m], m.title
+    elif body.project_id is not None:
         project = s.get(Project, body.project_id)
         if not project:
             raise HTTPException(404, "Projet introuvable")
@@ -71,12 +78,13 @@ def create(body: ShareIn, s: Session = Depends(get_session)):
     files: list[shares.SharedFile] = []
     local_urls: dict[int, str | None] = {}
     for c in clips:
-        if c.status != "ready" or not c.file_path:
+        # Un montage garde son dernier fichier pendant qu'un nouvel aperçu se calcule
+        if not c.file_path or (isinstance(c, Clip) and c.status != "ready"):
             continue
         path = (MEDIA_DIR / c.file_path).resolve()
         if not path.is_file() or not path.is_relative_to(MEDIA_DIR.resolve()):
             continue
-        files.append(shares.SharedFile(id=c.id, name=path.name, path=path, size=path.stat().st_size, vertical=c.aspect == "9:16"))
+        files.append(shares.SharedFile(id=c.id, name=path.name, path=path, size=path.stat().st_size, vertical=isinstance(c, Montage) or c.aspect == "9:16"))
         local_urls[c.id] = media_url(c.file_path)
     if not files:
         raise HTTPException(422, "Aucun extrait prêt à partager")
