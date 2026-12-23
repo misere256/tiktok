@@ -15,6 +15,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import ExportDialog, { type ExportItem } from "../components/ExportDialog";
+import LocalPlayer from "../components/LocalPlayer";
 import TimeInput from "../components/TimeInput";
 import Timeline from "../components/Timeline";
 import YouTubePlayer, { type PlayerHandle } from "../components/YouTubePlayer";
@@ -48,7 +49,10 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
 
   const [video, setVideo] = useState<VideoDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // YouTube refuse la lecture hors de son site : l'app utilise son propre lecteur (et, s'il échoue, le dit)
+  const [local, setLocal] = useState(false);
   const [embedError, setEmbedError] = useState(false);
+  const wantPlay = useRef(false);
   const [current, setCurrent] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [sel, setSel] = useState<Range>({ start: 0, end: 10 });
@@ -67,6 +71,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
       .details(provider, videoId)
       .then((v) => {
         setVideo(v);
+        setLocal(!v.embeddable);
         const dur = v.duration ?? 0;
         const first = v.moments[0] ? { start: v.moments[0].start, end: v.moments[0].end } : { start: 0, end: Math.min(10, dur || 10) };
         setSel(first);
@@ -102,6 +107,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
   );
 
   const playRange = useCallback((r: Range) => {
+    wantPlay.current = true;
     player.current?.seek(r.start, true);
     previewEnd.current = r.end;
   }, []);
@@ -117,6 +123,7 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
 
   const togglePlay = useCallback(() => {
     previewEnd.current = null;
+    wantPlay.current = true;
     player.current?.toggle();
   }, []);
 
@@ -285,26 +292,42 @@ export default function VideoPage({ provider, videoId }: { provider: string; vid
         <div className="editor-main">
           {/* ---- Lecteur ---- */}
           <div className="stage">
-            <YouTubePlayer
-              ref={player}
-              videoId={video.id}
-              onTime={onTime}
-              onPlayingChange={setPlaying}
-              startAt={touch ? sel.start : 0}
-              onError={(c) => (c === 101 || c === 150) && setEmbedError(true)}
-            />
-            <div className={`stage-overlay ${touch && !started && !embedError ? "passthrough" : ""}`} onClick={togglePlay}>
+            {local ? (
+              <LocalPlayer
+                ref={player}
+                src={api.videos.previewUrl(video.provider, video.id)}
+                startAt={current}
+                autoPlay={wantPlay.current}
+                onTime={onTime}
+                onPlayingChange={setPlaying}
+                onError={() => setEmbedError(true)}
+              />
+            ) : (
+              <YouTubePlayer
+                ref={player}
+                videoId={video.id}
+                onTime={onTime}
+                onPlayingChange={setPlaying}
+                startAt={touch ? sel.start : 0}
+                onError={() => {
+                  setPlaying(false);
+                  setLocal(true);
+                }}
+              />
+            )}
+            <div className={`stage-overlay ${touch && !started && !local ? "passthrough" : ""}`} onClick={togglePlay}>
               {aspect === "9:16" && <CropFrame cropX={cropX} onChange={setCropX} />}
-              {!playing && !embedError && (started || !touch) && (
+              {!playing && !embedError && (started || local || !touch) && (
                 <div className="stage-paused">
                   <Play size={22} fill="currentColor" />
                 </div>
               )}
             </div>
+            {local && !embedError && <span className="stage-note">Aperçu 360p · export en pleine qualité</span>}
             {embedError && (
               <div className="stage-msg">
                 <VideoOff size={24} />
-                <strong>Lecture intégrée désactivée par l'auteur</strong>
+                <strong>Aperçu indisponible pour cette vidéo</strong>
                 <span className="hint">La timeline et l'export fonctionnent quand même.</span>
               </div>
             )}

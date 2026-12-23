@@ -50,6 +50,13 @@ class VideoDetails(VideoSummary):
     heatmap: list[HeatPoint] = Field(default_factory=list)
 
 
+class PreviewChunk(BaseModel):
+    data: bytes
+    start: int
+    total: int
+    content_type: str = "video/mp4"
+
+
 ProgressCb = Callable[[float], None]
 
 
@@ -67,6 +74,10 @@ class VideoProvider(ABC):
 
     @abstractmethod
     def get(self, video_id: str) -> VideoDetails: ...
+
+    def preview_chunk(self, video_id: str, start: int, end: int | None) -> "PreviewChunk":
+        """Morceau d'une version légère (image + son), pour l'aperçu quand le lecteur de la source est bloqué."""
+        raise ProviderError("Aperçu non disponible pour cette source")
 
     @abstractmethod
     def download_section(

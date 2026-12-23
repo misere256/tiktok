@@ -2,17 +2,21 @@ import re
 import secrets
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 import yt_dlp
 from yt_dlp.utils import DownloadError, download_range_func
+from yt_dlp.utils.networking import std_headers
 
 from ..config import MAX_HEIGHT
 from .base import (
     Chapter,
     CursorExpired,
     HeatPoint,
+    PreviewChunk,
     ProgressCb,
     ProviderError,
     SearchPage,
@@ -25,6 +29,9 @@ _ID_RE = re.compile(
     r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/|v/)|youtu\.be/)([A-Za-z0-9_-]{11})"
 )
 _CACHE_TTL = 3600
+_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+# Aperçu : morceaux de 1 Mo (environ 30 s de vidéo), pour que les sauts dans la vidéo restent rapides
+_PREVIEW_CHUNK = 1 << 20
 # Recherches paginées : un curseur inutilisé est fermé après 15 min ; 40 recherches ouvertes au plus
 _CURSOR_TTL = 900
 _MAX_CURSORS = 40
@@ -62,6 +69,7 @@ class YouTubeProvider(VideoProvider):
     def __init__(self) -> None:
         self._cache: dict[str, tuple[float, VideoDetails]] = {}
         self._cursors: dict[str, _SearchCursor] = {}
+        self._streams: dict[str, tuple[float, str | None]] = {}  # adresse du flux d'aperçu par vidéo
         self._lock = threading.Lock()
 
     @staticmethod
@@ -204,7 +212,58 @@ class YouTubeProvider(VideoProvider):
         )
         with self._lock:
             self._cache[video_id] = (time.time(), details)
+            self._streams[video_id] = (time.time(), self._preview_url(info))
+            for old in sorted(self._streams, key=lambda k: self._streams[k][0])[:-200]:
+                del self._streams[old]
         return details
+
+    @staticmethod
+    def _preview_url(info: dict[str, Any]) -> str | None:
+        """Flux unique H.264 + AAC (360p), lisible par tous les navigateurs et dans lequel on peut se déplacer."""
+        ok = [
+            f for f in info.get("formats") or []
+            if str(f.get("vcodec") or "").startswith("avc1") and str(f.get("acodec") or "").startswith("mp4a")
+            and str(f.get("url") or "").startswith("https://") and "m3u8" not in str(f.get("protocol") or "")
+        ]
+        return max(ok, key=lambda f: f.get("height") or 0)["url"] if ok else None
+
+    def _stream(self, video_id: str, refresh: bool = False) -> str:
+        with self._lock:
+            hit = self._streams.get(video_id)
+            if refresh or not hit or time.time() - hit[0] > _CACHE_TTL * 4:
+                hit = None
+                self._cache.pop(video_id, None)
+        if not hit:
+            self.get(video_id)
+            with self._lock:
+                hit = self._streams.get(video_id)
+        if not hit or not hit[1]:
+            raise ProviderError("YouTube ne propose pas de version lisible pour l'aperçu")
+        return hit[1]
+
+    def preview_chunk(self, video_id: str, start: int, end: int | None) -> PreviewChunk:
+        if not _VIDEO_ID.fullmatch(video_id):
+            raise ProviderError("Vidéo inconnue")
+        last = start + _PREVIEW_CHUNK - 1
+        if end is not None:
+            last = min(last, end)
+        for attempt in (0, 1):
+            req = urllib.request.Request(self._stream(video_id, refresh=attempt > 0), headers={**std_headers, "Accept-Encoding": "identity", "Range": f"bytes={start}-{last}"})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    m = re.fullmatch(r"bytes (\d+)-\d+/(\d+)", r.headers.get("Content-Range") or "")
+                    if not m:
+                        raise ProviderError("Réponse inattendue de YouTube")
+                    return PreviewChunk(data=r.read(), start=int(m[1]), total=int(m[2]))
+            except urllib.error.HTTPError as exc:
+                if exc.code == 416:
+                    raise ValueError("hors limites") from exc
+                if attempt:  # adresse expirée : une seule nouvelle tentative avec une adresse neuve
+                    raise ProviderError(f"YouTube refuse l'aperçu (HTTP {exc.code})") from exc
+            except OSError as exc:
+                if attempt:
+                    raise ProviderError(f"Aperçu interrompu : {exc}") from exc
+        raise AssertionError("inatteignable")
 
     def download_section(
         self, video_id: str, start: float, end: float, out_dir: Path, progress: ProgressCb | None = None

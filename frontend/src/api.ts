@@ -42,6 +42,7 @@ export const api = {
         `/videos/search?provider=${provider}&limit=24&q=${encodeURIComponent(q)}` +
           (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""),
       ),
+    previewUrl: (provider: string, id: string) => `/api/videos/${provider}/${encodeURIComponent(id)}/preview`,
     details: (provider: string, id: string) =>
       request<VideoDetails>(`/videos/${provider}/${encodeURIComponent(id)}`),
   },

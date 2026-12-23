@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException, Query
+import re
+
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 
 from ..providers import ProviderError, get_provider, list_providers
 from ..providers.base import CursorExpired, SearchPage, VideoSummary
@@ -31,6 +33,24 @@ def search(
         raise HTTPException(410, str(exc)) from exc
     except ProviderError as exc:
         raise HTTPException(502, str(exc)) from exc
+
+
+@router.get("/{provider}/{video_id}/preview")
+def preview(provider: str, video_id: str, range_: str = Header("bytes=0-", alias="Range")):
+    """Vidéo légère relayée au lecteur de l'app, par morceaux : pour les vidéos dont la lecture intégrée est bloquée."""
+    m = re.fullmatch(r"bytes=(\d{1,15})-(\d{0,15})", range_.strip())
+    if not m or (m[2] and int(m[2]) < int(m[1])):
+        raise HTTPException(416, "Plage invalide")
+    try:
+        c = get_provider(provider).preview_chunk(video_id, int(m[1]), int(m[2]) if m[2] else None)
+    except ValueError as exc:
+        raise HTTPException(416, "Plage invalide") from exc
+    except ProviderError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return Response(c.data, 206, media_type=c.content_type, headers={
+        "Accept-Ranges": "bytes", "Cache-Control": "no-store",
+        "Content-Range": f"bytes {c.start}-{c.start + len(c.data) - 1}/{c.total}",
+    })
 
 
 @router.get("/{provider}/{video_id}")
