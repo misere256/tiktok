@@ -11,7 +11,7 @@ class FFmpegError(RuntimeError):
 def ensure_runs() -> None:
     """Message clair si ffmpeg est absent ou refuse de démarrer (système trop ancien pour ce binaire…)."""
     try:
-        proc = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, errors="replace", timeout=60)
+        proc = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, errors="replace", timeout=240)  # 1er lancement lent (antivirus)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise FFmpegError(f"L'outil de découpe vidéo (ffmpeg) ne démarre pas sur cet ordinateur : {exc}") from exc
     if proc.returncode != 0:
